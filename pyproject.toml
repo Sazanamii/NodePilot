@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nodepilot"
+version = "0.5.0"
+description = "Local ComfyUI automation agent"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["mcp>=1.12,<2"]
+
+[project.scripts]
+nodepilot = "nodepilot.main:main"
+nodepilot-mcp = "nodepilot.mcp_server:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["nodepilot*"]
+namespaces = false

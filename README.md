@@ -1,222 +1,144 @@
-# NodePilot 本地信息工具
+# NodePilot
 
-一个轻量、只读的 ComfyUI 本地信息采集脚本。当前不涉及 MCP，不安装或修改 ComfyUI，只负责回答：
+轻量本地 ComfyUI 环境查询工具。只扫描文件，不连接、不启动 ComfyUI；使用“刷新快照 / 复用快照”两种状态减少重复扫描和 Agent token。支持直接执行 CLI，也支持作为 MCP 工具提供给 Agent。
 
-- `custom_nodes` 中有哪些插件，是否启用，版本是什么；
-- `models` 中有哪些底模和 LoRA，实际路径和文件大小是什么；
-- 当前运行中的 ComfyUI 实际加载了哪些节点。
+## 安装
 
-脚本仅使用 Python 标准库，要求 Python 3.11+，无需 `pip install`。
-
-## 快速使用
-
-在 NodePilot 目录运行，把路径替换成你的 ComfyUI 根目录：
+要求 Python 3.11+。CLI 查询使用标准库；MCP 接入使用官方 Python MCP SDK。
 
 ```bash
-python comfyui_info.py --root "E:\ComfyUI"
+python -m pip install -e .
 ```
 
-ComfyUI 根目录应当包含 `main.py`、`custom_nodes` 和 `models`。例如便携版通常使用：
+## MCP：让新对话中的 Agent 发现工具
+
+NodePilot 提供 `get_comfyui_inventory(keyword=None, refresh=False)` 工具，直接返回插件、底模和 LoRA 分类清单。默认复用缓存；用户提供关键词时在同次调用中筛选；要求最新结果时设置 `refresh=true`。
+
+在 `~/.kimi-code/mcp.json` 中注册 stdio 服务（Windows 示例）：
+
+```json
+{
+  "mcpServers": {
+    "nodepilot": {
+      "command": "C:\\path\\to\\NodePilot\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "nodepilot.mcp_server"],
+      "cwd": "C:\\path\\to\\NodePilot",
+      "env": {
+        "COMFYUI_ROOT": "D:\\ComfyUI"
+      },
+      "deferred": false
+    }
+  }
+}
+```
+
+也可使用安装后的 `nodepilot-mcp` 作为 `command`。建议使用虚拟环境中 Python 的绝对路径，避免 Agent 客户端的 `PATH` 与终端不一致。`cwd` 决定 `.nodepilot` 快照的保存位置；用户级配置位于 `~/.kimi-code/mcp.json`，可供不同项目的新会话使用。
+
+**修改 MCP 配置后必须新建会话。**Agent 询问 ComfyUI 插件、底模或 LoRA 时，应优先调用此工具，而不是重复遍历文件。工具通过 `COMFYUI_ROOT` 定位安装目录，ComfyUI 服务无需启动。
+
+## 两种状态
+
+### 状态一：刷新快照
+
+不带 `--cached` 时始终重新扫描：
 
 ```bash
-python comfyui_info.py --root "E:\ComfyUI_windows_portable\ComfyUI"
+nodepilot comfyui-info --root "E:\ComfyUI"
 ```
 
-也支持模块方式运行：
+扫描 `custom_nodes`、`models/checkpoints`、`models/loras`，以及 `diffusion_models`、`unet`。成功后在当前工作目录生成：
+
+```text
+.nodepilot/
+├─ comfyui-info.json       完整机器可读事实
+└─ comfyui-info.md         完整人类可读文档
+```
+
+### 状态二：复用快照
 
 ```bash
-python -m nodepilot_tools --root "E:\ComfyUI"
+nodepilot comfyui-info --cached --root "E:\ComfyUI"
 ```
 
-### 输出 JSON
+优先读取已有 JSON，不扫描目录。以下情况自动回到状态一：
+
+- 快照不存在、损坏或版本不兼容；
+- `--root` 或 `COMFYUI_ROOT` 与快照根目录不一致。
+
+复用结果会标记 `snapshot_state: reused`，刷新结果标记为 `refreshed`。复用时应向用户展示快照时间；用户要求“最新、实时、刷新”时不使用 `--cached`。
+
+## 三种输出与调用时机
+
+| 用户意图 | 模式 | 行为 |
+| --- | --- | --- |
+| 只确认目录可读取、环境是否完整 | `--summary` | 返回数量、警告、根目录和快照时间 |
+| 要选模型、选插件或准备画图 | `--compact` | 一步返回分类清单，跳过摘要，不包含 summary 字段 |
+| 明确要完整报告 | `--full` | 报告写入本地文件，屏幕只返回保存路径 |
+
+### 分类清单与关键词筛选
 
 ```bash
-python comfyui_info.py --root "E:\ComfyUI" --json
+# 直接获取分类清单
+nodepilot comfyui-info --cached --root "E:\ComfyUI" --compact --json
+
+# 只返回名字包含 flux 的插件和模型
+nodepilot comfyui-info --cached --root "E:\ComfyUI" --compact --keyword flux --json
+
+# 只返回名字包含 anime 的条目
+nodepilot comfyui-info --cached --root "E:\ComfyUI" --compact --keyword anime --json
 ```
 
-保存完整报告：
+关键词匹配插件名称/显示名和模型文件名，不区分大小写。没有匹配项时返回空清单。`--keyword` 只能与 `--compact` 一起使用。
+
+### 完整报告只落盘
 
 ```bash
-python comfyui_info.py --root "E:\ComfyUI" --output "comfyui-info.json"
+nodepilot comfyui-info --cached --root "E:\ComfyUI" --full
 ```
 
-`--output` 始终写入 JSON；不加 `--json` 时，终端仍显示便于阅读的中文清单。
+屏幕只显示：
 
-### 只扫描本地文件
-
-```bash
-python comfyui_info.py --root "E:\ComfyUI" --offline
+```text
+完整报告已生成并保存在 <绝对路径>
 ```
 
-离线模式会读取插件和模型，但不会连接 ComfyUI，因此无法获得真实已加载节点。此时节点数量显示为“未知”，不会误报为 0。
+完整内容位于 `.nodepilot/comfyui-info.json`，不会把报告正文输出给大模型。`--full --json` 也只返回包含 path 的简短状态 JSON。
 
-### 指定 ComfyUI 服务
+### Agent 调用约定
 
-默认访问 `http://127.0.0.1:8188`。如果使用其他端口：
+1. **只确认环境通不通、东西全不全**：使用 `--summary --json`。
+2. **明确要选模型、选插件或准备画图**：直接调用 `--compact --json`，不得先调用 summary。
+3. **用户提供 flux、anime 等关键词**：在同一次 compact 调用中添加 `--keyword`，不要先取全量再过滤。
+4. **用户要求完整报告**：使用 `--full`，只转述保存路径。
+5. **用户要求最新、实时或刷新**：上述命令去掉 `--cached`；其余情况优先复用。
 
-```bash
-python comfyui_info.py --root "E:\ComfyUI" --url "http://127.0.0.1:8189"
-```
-
-节点查询依次尝试：
-
-1. `/api/object_info`
-2. `/object_info`
-
-节点数据来自正在运行的 ComfyUI，而不是静态猜测 Python 源码，因此包含内置节点和已成功加载的自定义节点。
-
-## 目录自动发现
-
-未传 `--root` 时，按以下顺序处理：
-
-1. `COMFYUI_ROOT` 环境变量；
-2. 当前目录；
-3. NodePilot 同级或下级常见 `ComfyUI` 目录；
-4. 用户目录及 Windows 常见盘符下的 `ComfyUI` 和便携版目录。
-
-推荐自动化调用时显式传入 `--root`，避免目标不明确。
-
-```bash
-set COMFYUI_ROOT=E:\ComfyUI
-python comfyui_info.py
-```
-
-在 Git Bash 中可这样设置：
-
-```bash
-export COMFYUI_ROOT="E:/ComfyUI"
-python comfyui_info.py
-```
-
-服务地址也可通过 `COMFYUI_URL` 环境变量配置。
+也支持 `python -m nodepilot comfyui-info ...`。整个流程不需要 ComfyUI 服务在线。
 
 ## Python 调用
 
 ```python
-from nodepilot_tools import collect_comfyui_info
+from nodepilot import collect_comfyui_info
 
 report = collect_comfyui_info(root=r"E:\ComfyUI")
-
-for plugin in report["plugins"]:
-    print(plugin["name"], plugin["enabled"], plugin["version"])
-
-for model in report["models"]["base_models"]:
-    print(model["relative_path"], model["size_bytes"])
-
-for lora in report["models"]["loras"]:
-    print(lora["relative_path"])
-
-if report["nodes"]["available"]:
-    for node in report["nodes"]["items"]:
-        print(node["category"], node["name"], node["python_module"])
 ```
 
-也可以分别调用底层函数：
+`collect_comfyui_info()` 只执行状态一的纯扫描并返回完整字典，不隐式读写缓存。`query_comfyui_info()` 提供可复用的缓存、状态选择和输出视图；CLI 负责打印，MCP 负责协议适配。
 
-```python
-from nodepilot_tools.comfyui_info import (
-    fetch_loaded_nodes,
-    find_comfyui_root,
-    scan_models,
-    scan_plugins,
-)
-```
+完整快照使用 `schema_version: 2`；摘要和 compact 是同一快照的精简视图，不修改快照文件。
 
-所有文件扫描和 HTTP 查询都是只读操作。
-
-## 报告结构
-
-```json
-{
-  "schema_version": 1,
-  "generated_at": "UTC 时间",
-  "comfyui_root": "E:\\ComfyUI",
-  "root_source": "argument",
-  "server": {
-    "base_url": "http://127.0.0.1:8188",
-    "reachable": true,
-    "object_info_endpoint": "http://127.0.0.1:8188/api/object_info",
-    "error": null
-  },
-  "plugins": [],
-  "models": {
-    "base_models": [],
-    "loras": []
-  },
-  "nodes": {
-    "available": true,
-    "source": "comfyui_api",
-    "total": 0,
-    "items": []
-  },
-  "summary": {
-    "plugins": 0,
-    "enabled_plugins": 0,
-    "base_models": 0,
-    "loras": 0,
-    "loaded_nodes": 0
-  },
-  "warnings": []
-}
-```
-
-字段约定：
-
-- 插件包括目录插件、单文件 `.py` 插件以及 `.disabled` 禁用项；
-- 插件版本和显示名从有效的 `pyproject.toml` 读取，没有元数据时为 `null`；
-- 底模扫描 `checkpoints`、`diffusion_models` 和 `unet`；
-- LoRA 扫描 `loras`；
-- 模型扫描递归包含子目录，支持 `.safetensors`、`.ckpt`、`.pt`、`.pth`、`.bin` 和 `.gguf`；
-- 每个模型包含 `category`、`relative_path`、绝对 `path` 和 `size_bytes`；
-- 节点接口不可用或离线时，`nodes.available=false`、`nodes.total=null`；
-- 非致命问题放入 `warnings`，不会把部分采集失败伪装成空清单。
-
-## 命令参数
+## 最简通用框架
 
 ```text
---root PATH       ComfyUI 根目录
---url URL         ComfyUI 服务地址，默认 http://127.0.0.1:8188
---timeout SECONDS API 超时时间，默认 2 秒
---offline         不请求节点 API
---json            终端输出完整 JSON
---output PATH     将完整 JSON 保存到文件
+src/nodepilot/
+├─ main.py                 通用 CLI 入口
+├─ mcp_server.py           MCP 协议适配层
+├─ __main__.py
+├─ __init__.py
+└─ features/
+   ├─ __init__.py          显式功能注册表
+   └─ comfyui_info.py      当前功能与可复用查询函数
 ```
 
-退出码：
+未来工作流搭建、参数优化、LoRA 训练分别新增 `features/workflow_builder.py`、`parameter_optimizer.py`、`lora_train.py`，提供可复用 Python 函数和 `register(subparsers)`，再加入 `FEATURES`。主入口不变；只有真实复用出现时才提取公共模块。
 
-- `0`：获得了本地文件信息或节点信息；
-- `1`：既未找到 ComfyUI 目录，也未获得节点信息；
-- `2`：参数、目录、URL 或输出文件存在明确错误。
-
-## 当前边界
-
-- 节点清单需要 ComfyUI 正在运行；脚本不会替你启动服务；
-- 加载失败的插件仍可能出现在文件系统插件列表，但不会出现在已加载节点中，两者语义不同；
-- 当前扫描 ComfyUI 根目录下的 `models`，尚未解析 `extra_model_paths.yaml` 中的外部模型目录；
-- 当前不读取 Civitai、Hugging Face 或 ModelScope，不获取云端模型信息；
-- 当前不修改插件、不安装依赖、不运行工作流。
-
-## 文件结构
-
-```text
-comfyui_info.py                 # 直接运行入口
-nodepilot_tools/
-├─ __init__.py                 # 对外导出 collect_comfyui_info
-├─ __main__.py                 # python -m nodepilot_tools
-└─ comfyui_info.py             # 扫描、API、JSON 和 CLI 实现
-```
-
-## 验证情况
-
-已完成：
-
-- Python 编译检查；
-- 直接脚本和模块入口检查；
-- Windows UTF-8 中文输出检查；
-- 临时 ComfyUI 目录的插件、底模、LoRA 扫描；
-- 禁用插件、嵌套模型目录和非模型文件过滤；
-- 本地真实 HTTP 请求的节点采集及接口 404 回退；
-- JSON 标准输出与文件输出的一致性；
-- 当前机器缺少 ComfyUI 时的错误与“节点未知”状态。
-
-当前开发机未在 `E:\university` 找到 ComfyUI 主程序，`127.0.0.1:8188` 也未运行，因此尚未对真实 ComfyUI 部署执行最终清单核对。使用上面的 `--root` 命令即可在你的部署上运行。
+当前仅实现环境查询，其他功能尚未实现。

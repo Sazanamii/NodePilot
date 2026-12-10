@@ -1,0 +1,4 @@
+from .features.comfyui_info import collect_comfyui_info
+
+__all__ = ["collect_comfyui_info"]
+__version__ = "0.5.0"

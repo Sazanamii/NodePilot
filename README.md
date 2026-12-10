@@ -26,11 +26,13 @@ NodePilot 提供 `get_comfyui_inventory(keyword=None, refresh=False)` 工具，�
       "env": {
         "COMFYUI_ROOT": "D:\\ComfyUI"
       },
-      "deferred": false
+      "deferred": true
     }
   }
 }
 ```
+
+`deferred: true` 启用工具定义的渐进式披露：新会话先获得工具名称，模型判断相关后再通过 `select_tools` 加载完整参数 Schema，减少初始上下文。客户端不支持按需加载时可改为 `false`。
 
 也可使用安装后的 `nodepilot-mcp` 作为 `command`。建议使用虚拟环境中 Python 的绝对路径，避免 Agent 客户端的 `PATH` 与终端不一致。`cwd` 决定 `.nodepilot` 快照的保存位置；用户级配置位于 `~/.kimi-code/mcp.json`，可供不同项目的新会话使用。
 

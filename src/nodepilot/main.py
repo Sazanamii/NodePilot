@@ -1,7 +1,7 @@
 import argparse
 import sys
 
-from .features import FEATURES
+from .workflow import WORKFLOWS
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -14,8 +14,8 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         metavar="FEATURE",
     )
-    for feature in FEATURES:
-        feature.register(subparsers)
+    for workflow in WORKFLOWS:
+        workflow.register(subparsers)
     return parser
 
 

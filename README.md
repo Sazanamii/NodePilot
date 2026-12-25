@@ -1,6 +1,6 @@
 # NodePilot
 
-轻量本地 ComfyUI 环境查询工具。只扫描文件，不连接、不启动 ComfyUI；使用“刷新快照 / 复用快照”两种状态减少重复扫描和 Agent token。支持直接执行 CLI，也支持作为 MCP 工具提供给 Agent。
+通过 CLI 或 MCP 查询本地 ComfyUI 环境、搭建 UI 画布、启动独立 LoRA 训练、提交任务并查询结果。环境清单仅扫描文件。执行任务需要已启动的 ComfyUI。
 
 ## 安装
 
@@ -37,6 +37,63 @@ NodePilot 提供 `get_comfyui_inventory(keyword=None, refresh=False)` 工具，�
 也可使用安装后的 `nodepilot-mcp` 作为 `command`。建议使用虚拟环境中 Python 的绝对路径，避免 Agent 客户端的 `PATH` 与终端不一致。`cwd` 决定 `.nodepilot` 快照的保存位置；用户级配置位于 `~/.kimi-code/mcp.json`，可供不同项目的新会话使用。
 
 **修改 MCP 配置后必须新建会话。**Agent 询问 ComfyUI 插件、底模或 LoRA 时，应优先调用此工具，而不是重复遍历文件。工具通过 `COMFYUI_ROOT` 定位安装目录，ComfyUI 服务无需启动。
+
+## UI 工作流编辑和执行
+
+工作流文件统一为 ComfyUI UI 0.4 JSON，可拖入画布修改。旧 API 工作流文件不再读取或写出。提交时在内存中生成 /prompt 所需的参数，同时附上 UI 画布元数据。修改画布后先导出或保存 JSON，再由 NodePilot 读取。当前没有实时同步。
+
+### 分阶段搭建和统一填写种子
+
+示例 [sdxl-draft.json](examples/sdxl-draft.json) 使用 animagine-xl-4.0-opt.safetensors。可以直接拖入 ComfyUI。七个节点已连接，种子待填。
+
+- 调用 `apply_comfyui_workflow_patch` 时用 `create=true, draft=true` 创建草稿。节点 ID 使用十进制数字字符串。`add_node` 可省略 inputs，默认按网格放置，也可提供 `pos: [x, y]`。节点定义来自 object_info。自定义前端控件、动态输入、子图及旁路节点的执行可能需要在原生前端处理。
+- 草稿允许缺少必填连接。省略 seed 或 noise_seed 时保留数值控件和生成后控制的位置，用 0 和 fixed 占位，并在节点 properties.nodepilot_pending_seeds 标记待填。明确传入整数 0 是有效种子。NodePilot 会拦截待填种子的提交，原生 ComfyUI 直接运行草稿则使用占位值 0。
+- 最后用 `operations=[{"op":"set_seeds","seed":"random"}]` 生成一次随机数，统一填写所有待填种子，控制设为 fixed。亦可指定 0 至 9007199254740991 的整数。默认保留手动填写的非零值、已明确指定的种子和接线输入。加 `"scope":"all"` 可重设所有未接线种子。若要在占位值上明确指定 0，请通过 Patch 写入。
+- NodePilot 提交已有文件时使用保存的控件数值，前端的 randomize、increment 和 decrement 只在前端运行时生效。
+
+```powershell
+nodepilot workflow-patch --workflow examples/sdxl-draft.json --seed random --out ready.json
+nodepilot workflow-validate --workflow ready.json
+```
+
+### MCP 工具
+
+- `search_comfyui_nodes`：按用途搜索少量节点候选。
+- `get_comfyui_node_schema`：按需获取一个节点的完整定义。
+- `get_comfyui_workflow`：默认只返回节点清单；传入 `node_id` 才返回该节点参数和连接。
+- `validate_comfyui_workflow` 检查节点、输入、参数、必填项、连接来源、输出索引、类型和环路。动态插件、模型兼容性及显存需求仍需实际运行确认。
+- `apply_comfyui_workflow_patch` 整批校验后原子写入。只有显式接线操作可以直接替换连接。
+
+Patch 操作结构：
+
+```json
+{
+  "op": "set_parameters",
+  "node_id": "3",
+  "values": {"steps": 30, "cfg": 7.0, "sampler_name": "euler"}
+}
+```
+
+默认输出到 `<原名>.edited.json`，已有文件必须显式设置 `overwrite=true` 才能覆盖。可将读取结果中的 `revision` 作为 `base_hash` 传入，防止修改已经变化的旧版本。校验失败时不写任何文件。
+
+### CLI
+
+```bash
+# 精简节点清单；加 --node-id 3 查看该节点参数和连接
+nodepilot workflow-summary --workflow workflow.json --node-id 3 --json
+
+# 使用本地 Schema 校验
+nodepilot workflow-validate --workflow workflow.json --object-info object-info.json --json
+
+# 批量修改参数并另存
+nodepilot workflow-patch --workflow workflow.json \
+  --set 3.steps=30 --set 3.cfg=7.0 --set '3.sampler_name="euler"' \
+  --out workflow-edited.json --object-info object-info.json --json
+```
+
+`--set` 的值优先按 JSON 解析，因此字符串可写成 `"euler"`，未加引号的普通文本也会按字符串处理。`--base-hash` 可传入原 revision；默认拒绝覆盖，显式加 `--overwrite` 才允许。
+
+节点定义优先读取 `--object-info`；否则复用 `.nodepilot/object-info.json`，缓存不存在或指定 `--refresh-schema` 时从 `COMFYUI_URL`（默认 `http://127.0.0.1:8188`）的 `/object_info` 获取并缓存。完整 Schema 只落盘或按节点返回，不把整份目录交给模型。
 
 ## 两种状态
 
@@ -128,19 +185,61 @@ report = collect_comfyui_info(root=r"E:\ComfyUI")
 
 完整快照使用 `schema_version: 2`；摘要和 compact 是同一快照的精简视图，不修改快照文件。
 
-## 最简通用框架
+## 项目结构
 
 ```text
 src/nodepilot/
-├─ main.py                 通用 CLI 入口
-├─ mcp_server.py           MCP 协议适配层
-├─ __main__.py
-├─ __init__.py
-└─ features/
-   ├─ __init__.py          显式功能注册表
-   └─ comfyui_info.py      当前功能与可复用查询函数
+├─ main.py                 CLI 入口
+├─ mcp_server.py           创建 FastMCP 实例并启动 stdio
+├─ tools/                  MCP 工具的参数、说明与注册
+│  ├─ __init__.py          register_tools 汇总注册
+│  ├─ inventory.py         环境查询
+│  ├─ editor.py            节点和工作流编辑
+│  ├─ training.py          LoRA 训练
+│  └─ execution.py         提交和查询任务
+└─ workflow/               CLI 与 MCP 共用的业务逻辑
+   ├─ __init__.py          WORKFLOWS 汇总 CLI 注册
+   ├─ errors.py            编辑与执行共用的错误处理
+   ├─ comfyui_info/        scan 扫描、snapshot 快照、query 查询
+   ├─ workflow_editor/     registry 节点定义、document 图、validation 校验、
+   │                       operations 操作类型、patch 修改、storage 文件读写
+   ├─ lora_training/       templates 模板、jobs 任务、worker 后台进程
+   └─ execution/           client HTTP 请求、jobs 提交与状态
 ```
 
-未来工作流搭建、参数优化、LoRA 训练分别新增 `features/workflow_builder.py`、`parameter_optimizer.py`、`lora_train.py`，提供可复用 Python 函数和 `register(subparsers)`，再加入 `FEATURES`。主入口不变；只有真实复用出现时才提取公共模块。
+每个工作流目录用 `__init__.py` 导出 Python 接口，用 `cli.py` 注册命令。新增工作流时在 `workflow/__init__.py` 的 `WORKFLOWS` 中登记。需要暴露给 MCP 时，在 `tools/` 下实现对应的 `register(mcp)`，再由 `tools/__init__.py` 调用。工具复用工作流函数，业务模块不依赖 MCP。
 
-当前仅实现环境查询，其他功能尚未实现。
+旧的 Python 导入路径 `nodepilot.features` 已改为 `nodepilot.workflow`。CLI 命令和 MCP 工具名保持不变。
+
+## 从空文件路径创建工作流
+
+调用 `apply_comfyui_workflow_patch` 时指定尚不存在的 workflow_path 和 create=true，将下列操作数组传入 operations。CLI 可将数组保存为 ops.json 后执行 `nodepilot workflow-patch --create --workflow preview.json --operations ops.json`。把 example.png 替换为 ComfyUI 输入目录中已存在的图片。
+
+```json
+[
+  {"op":"add_node","node_id":"1","class_type":"LoadImage","inputs":{"image":"example.png"}},
+  {"op":"add_node","node_id":"2","class_type":"PreviewImage","inputs":{}},
+  {"op":"connect","node_id":"2","field":"images","source_id":"1","slot":0}
+]
+```
+
+输出索引从 0 开始。也可在 inputs 中写入 ["1", 0]。断线用 {"op":"disconnect","node_id":"2","field":"images"}，删除用 {"op":"remove_node","node_id":"2"}。同一批操作结束时须补齐必填项并清理悬空连接。
+
+## 通过 MCP 调用本地 sd-scripts 训练 LoRA
+
+训练使用 COMFYUI_ROOT 的同级目录 Lora 和 sdscripts。未设置时按 D:/software/comfyui/ComfyUI 定位。固定 NodePilot 工作目录，以便跨会话读取 .nodepilot/lora-jobs 下的状态和日志。训练不需要启动 ComfyUI。
+
+1. 调用 `list_lora_templates` 查看本地模板。支持 train_full_1500、train_test_50、train_test_50_512、train_test_50_768 和 train_test_50_fp8。实际步数以脚本参数为准。
+2. 调用 `plan_lora_training` 预览命令。示例参数为 `{"template":"train_test_50_768","output_name":"wencheng_v2_test"}`。检查底模、TOML 数据集、分辨率和保存位置。输出名不带扩展名，已有同名权重或中间检查点时会拒绝启动。
+3. 使用相同参数调用 `start_lora_training` 启动训练。NodePilot 读取本地 BAT 的训练参数，直接运行 sdscripts/venv/Scripts/accelerate.exe 和 sdxl_train_network.py，跳过交互式 pause。启动时重新读取模板，仅替换输出名。原模板中的磁盘缓存、输出目录和数据集设置继续生效。
+4. 将 job_id 传给 `get_lora_job` 查询日志、退出码和权重路径。退出码为零且最终权重存在时标记 success。若强制终止后台进程，状态可能停留在 running。先确认训练进程已退出，再清理残留的 active.lock。
+5. 训练完成后用 `get_comfyui_inventory` 传入 refresh=true 和权重名作为 keyword。推理仍通过 `submit_comfyui_workflow` 提交，用 `get_comfyui_job` 查询 prompt_id。
+
+对应的 CLI 命令如下。
+
+```powershell
+nodepilot lora-templates
+nodepilot lora-plan --template train_test_50_768 --output-name wencheng_v2_test
+nodepilot lora-start --template train_test_50_768 --output-name wencheng_v2_test
+nodepilot lora-job --job-id JOB_ID
+```

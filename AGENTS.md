@@ -2,9 +2,9 @@
 
 ## 通用框架
 
-- `main.py` 只负责功能注册与分发，具体能力放在 `features/`。
-- 工作流搭建、参数优化、LoRA 训练分别使用独立功能模块，不塞进 `comfyui_info.py`。
-- 功能模块提供可复用 Python 函数和 `register(subparsers)`，新增后显式加入 `FEATURES`。
+- `main.py` 只负责功能注册与分发，具体能力放在 `workflow/`。
+- 工作流搭建、参数优化、LoRA 训练分别使用独立功能模块，不塞进 `workflow/comfyui_info/`。
+- 功能模块提供可复用 Python 函数和 `register(subparsers)`，新增后显式加入 `WORKFLOWS`。
 - 只有至少两个真实功能复用同一段逻辑时才提取公共模块，不提前创建空分层。
 
 ## 环境快照
@@ -20,7 +20,17 @@
 
 ## MCP 接入
 
-- `mcp_server.py` 只负责 MCP 协议适配，必须调用 `query_comfyui_info()`，不得复制扫描、缓存或筛选逻辑。
+- `mcp_server.py` 只负责创建和启动服务，`tools/` 按业务注册 MCP 工具。环境查询必须调用 `query_comfyui_info()`，不得复制扫描、缓存或筛选逻辑。
 - 新会话询问本地 ComfyUI 插件、底模或 LoRA 时，优先使用 `get_comfyui_inventory`；用户提供关键词时同次传入，要求最新时设置 `refresh=true`。
 - stdio 的 stdout 只用于 MCP 协议，禁止普通 print 或日志污染。
 - 修改 `mcp.json` 后仅新会话生效；验证时使用新会话并检查真实 MCP 工具调用，不能只验证模块导入。
+
+## 工作流编辑
+
+- 工作流文件使用可拖入画布的 ComfyUI UI 0.4 JSON。执行协议仅在内存中转换。保留手动布局和控件，草稿待填种子用 set_seeds 统一写入。
+- `workflow/workflow_editor/` 统一拥有 Schema 缓存、图摘要、参数校验和 Patch；CLI 与 MCP 只做适配，不复制业务逻辑。
+- 节点搜索返回少量候选，完整 Schema 按单个节点获取；无 node_id 的工作流读取只返回精简清单。
+- 参数保持 JSON 原生类型，禁止用 `set_parameters` 覆盖连接；校验错误必须定位 node_id/field/code。
+- Patch 先整批校验再原子写入；默认派生 `.edited.json`，已有文件只有显式 `overwrite=True` 才能覆盖，支持 base_hash 防陈旧修改。
+- `/object_info` 缓存在 `.nodepilot/object-info.json`；静态校验覆盖输入、参数、连线、环路和待填种子，不保证插件运行兼容。
+- 后续顺序固定为：接线与图校验 → 增删节点 → 执行闭环 → 当前画布桥接 → 高级编排；每阶段复用同一 Patch，不另建平行实现。

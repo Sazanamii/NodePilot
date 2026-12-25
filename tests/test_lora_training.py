@@ -1,0 +1,43 @@
+import shutil
+import sys
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from uuid import uuid4
+
+from nodepilot.workflow.lora_training import jobs as training
+
+
+class TrainingTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path("build", uuid4().hex).resolve()
+        self.folder.mkdir(parents=True)
+        self.addCleanup(shutil.rmtree, self.folder)
+        self.enterContext(patch.object(training, "JOBS", self.folder))
+
+    def test_background_status(self):
+        for exit_code, expected in [(0, "success"), (1, "error")]:
+            output = self.folder / f"test{exit_code}.safetensors"
+            plan = dict(cwd=str(self.folder), output=str(output), command=[
+                sys.executable, "-c",
+                "import pathlib,sys; print('mock run'); pathlib.Path(sys.argv[1]).touch(); sys.exit(int(sys.argv[2]))",
+                str(output), str(exit_code)])
+            with patch.object(training, "plan_lora_training", return_value=plan):
+                result = training.start_lora_training("fake", "test")
+            for _ in range(100):
+                status = training.get_lora_job(result["job_id"])
+                if status["state"] != "running" and not (self.folder / "active.lock").exists():
+                    break
+                time.sleep(0.05)
+            self.assertEqual(status["state"], expected, status)
+            self.assertIn("mock run", status["log_tail"])
+
+    def test_conflicts(self):
+        with self.assertRaises(ValueError):
+            training.start_lora_training("train_full_1500", "../escape")
+        self.assertFalse((self.folder / "active.lock").exists())
+        (self.folder / "active.lock").touch()
+        with self.assertRaises(ValueError):
+            training.start_lora_training("fake", "test")
+        self.assertTrue((self.folder / "active.lock").exists())

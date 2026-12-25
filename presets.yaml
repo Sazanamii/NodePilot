@@ -1,0 +1,115 @@
+# NodePilot 生图预设。采样参数取自本机保存的 ComfyUI 工作流。
+# 选择顺序：用户明确要求 > 允许的 LLM 调整 > 场景预设。
+# 最终参数均须通过 Python 的节点 Schema 和工程规则校验。
+version: 1
+
+creative:
+  owner: llm
+  # 留空表示由 LLM 根据用户意图生成，不向节点写入 null。
+  positive_prompt: null
+  negative_prompt: null
+  composition: null
+  style: null
+  lighting: null
+
+strategy:
+  owner: llm_with_rules
+  default_mode: txt2img
+  default_model_family: sdxl
+  model_families:
+    sdxl:
+      preferred_checkpoint: "animagine-xl-4.0-opt.safetensors"
+      default_size: [1024, 1024]  # 宽、高
+  # 按需选择，空列表表示不加载。模型名称必须能在本机找到。
+  loras: []
+  controlnets: []
+  rules:
+    require_installed_models: true
+    require_compatible_model_family: true
+    on_missing_model: ask_user
+  modes:
+    txt2img:
+      requires: [positive_prompt]
+      sampler_preset: standard
+    img2img:
+      requires: [positive_prompt, source_image]
+      sampler_preset: refine
+    controlnet:
+      requires: [positive_prompt, control_image, controlnet_model]
+      sampler_preset: guided
+    two_pass:
+      requires: [positive_prompt]
+      sampler_preset: first_pass
+      second_sampler_preset: refine
+
+sampling:
+  owner: preset_with_llm_overrides
+  node: KSampler
+  # 字段名与 KSampler 的输入名一致，允许按需覆盖单项。
+  overridable: [steps, cfg, sampler_name, scheduler, denoise]
+  presets:
+    standard:  # chapter1.json
+      steps: 25
+      cfg: 6.0
+      sampler_name: dpmpp_3m_sde_gpu
+      scheduler: beta
+      denoise: 1.0
+    guided:  # chapter2_ControlNet.json
+      steps: 24
+      cfg: 7.0
+      sampler_name: dpmpp_3m_sde_gpu
+      scheduler: beta
+      denoise: 1.0
+    first_pass:  # anima3.json 第一轮
+      steps: 35
+      cfg: 5.0
+      sampler_name: dpmpp_3m_sde_gpu
+      scheduler: sgm_uniform
+      denoise: 1.0
+    refine:  # anima3.json 第二轮，也用作图生图初始值
+      steps: 25
+      cfg: 4.5
+      sampler_name: dpmpp_3m_sde_gpu
+      scheduler: beta
+      denoise: 0.65
+
+engineering:
+  owner: python
+  seed:
+    fields: [seed, noise_seed]
+    # 草稿省略种子，画布使用 0 + 待填标记。显式填写的 0 是有效种子。
+    draft_placeholder: 0
+    pending_property: nodepilot_pending_seeds
+    finalize: {op: set_seeds, seed: random, scope: pending}
+    share_across_pending_nodes: true
+    control_after_generate: fixed
+    random_bits: 50
+    max_explicit_seed: 9007199254740991
+  node_id:
+    allocation: increment_last_node_id
+    start: 1
+  batch_size:
+    default: 1
+    min: 1
+    max: 1  # 保守起点，按显存测试结果调整
+  output:
+    workflow_directory: workflows  # 相对 NodePilot 工作目录
+    filename_prefix: NodePilot     # 相对 ComfyUI 的 output 目录
+    overwrite: false
+
+structure:
+  owner: python
+  format: comfyui_ui
+  version: 0.4
+  layout: grid
+  # 设计方案使用节点别名和端口名，Python 解析为画布 ID 与插槽索引。
+  ports:
+    source: object_info
+    index_base: 0
+    require_type_match: true
+  validation:
+    allow_missing_inputs_in_draft: true
+    reject_cycles: true
+    reject_dangling_links: true
+    require_complete_inputs_before_submit: true
+    require_resolved_seeds_before_submit: true

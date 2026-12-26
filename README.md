@@ -396,3 +396,17 @@ MCP 工具 `optimize_comfyui_workflow` 面向已验证、已填种子的本地 U
 
 `submit_comfyui_workflow` 将 ComfyUI 返回的 HTTP 400 节点校验问题整理到 errors。若服务已接受任务，部分分支的问题列入 warnings。查询 `get_comfyui_job` 时使用 state 和 errors 判断失败节点，错误摘要取代了原始 messages。调用 `review_workflow_result` 并传入 workflow 为 execution，可获得模型资源、参数、连线或人工复核建议。异常文本可能含本地信息，分享前请核对。诊断本身不重新排队。
 更多设计依据见[参考项目对比与优化路线](docs/参考项目对比与优化路线.md)。
+
+### 工作流依赖清单
+
+使用 `lock_comfyui_dependencies` 保存工作流旁的 `*.lock.json`。同名文件不会覆盖。可用 out_path 指定新文件，换机器后通过 `verify_comfyui_dependencies` 核对，非默认清单请传 lock_path。清单记录画布 revision、ComfyUI 版本、节点提供方及端口、可识别的权重和输入图相对名称。清单不保存提示词正文和本机安装路径。文件名仍可能含私人信息。
+
+```powershell
+nodepilot workflow-lock --workflow examples/sdxl-draft.json --hash-files
+nodepilot workflow-verify --workflow examples/sdxl-draft.json
+```
+
+- 创建时默认只查名称和可获得的文件大小。使用 hash_files=true 可流式计算本地文件的 SHA-256，核对时沿用该模式。大文件会增加磁盘读取时间。校验不会加载模型到 GPU。
+- 默认复用环境快照和节点缓存。插件更新后传 refresh=true，重新扫描目录和获取运行中的 ComfyUI 节点定义。使用外部 object_info_path 时仅凭此文件无法定位安装目录，需要同时传 root 才会读取该机器的文件和版本。
+- 核对结果 match 表示已记录项目一致。changed 表示发现变化。incomplete 表示没有发现变化但存在无法核实的内容。动态连接、额外模型目录、未扫描到的插件版本和未计算的权重摘要都可能产生 unknown。
+- 文件检查覆盖内置的常用底模、LoRA、ControlNet、VAE、UNET、CLIP、放大模型加载器和 LoadImage。第三方节点的自定义资源、插件源码及驱动环境不在检查范围内。画布移动节点也会改变 revision。清单用于检查复现条件，不会安装依赖或保证出图完全一致。

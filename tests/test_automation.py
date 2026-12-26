@@ -186,6 +186,11 @@ class AutomationTest(unittest.TestCase):
             generated = call(plan["tool"], **plan["arguments"], workflow_path=str(directory / "plan.json"))
             self.assertEqual(generated["roles"], plan["roles"])
             self.assertEqual(generated["pending_seeds"], plan["pending_seeds"])
+            deps = dict(workflow_path=generated["output_path"], object_info_path=str(schema))
+            lock = call("lock_comfyui_dependencies", **deps)
+            self.assertEqual(lock["status"], "created")
+            self.assertEqual(lock["references"], 2)
+            self.assertEqual(call("verify_comfyui_dependencies", **deps)["status"], "incomplete")
             recipes = call("list_lora_templates")
             self.assertIn("templates", recipes)
             for detail, expected in [(0.0, 7), (0.25, 8)]:

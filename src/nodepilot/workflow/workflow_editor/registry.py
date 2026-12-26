@@ -14,6 +14,17 @@ SCHEMA_CACHE = Path(".nodepilot/object-info.json")
 DEFAULT_COMFYUI_URL = "http://127.0.0.1:8188"
 
 
+def asset_choices(schema, field):
+    """Return None for unknown choices and an empty list for an empty loader."""
+    spec = schema.get("input", {}).get("required", {}).get(field)
+    if not spec:
+        return None
+    names = spec[0]
+    if names == "COMBO" and len(spec) > 1 and isinstance(spec[1], dict):
+        names = spec[1].get("options")
+    return [n for n in names if isinstance(n, str)] if isinstance(names, list) else None
+
+
 class NodeRegistry:
     def __init__(self, nodes: dict[str, Any], source: str):
         self.nodes = nodes

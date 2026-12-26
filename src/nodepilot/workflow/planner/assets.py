@@ -5,7 +5,7 @@ import re
 from pathlib import Path, PureWindowsPath
 
 from ..comfyui_info import query_comfyui_info
-from ..workflow_editor.registry import NodeRegistry
+from ..workflow_editor.registry import NodeRegistry, asset_choices
 
 LOADERS = {
     "checkpoint": ("CheckpointLoaderSimple", "ckpt_name"),
@@ -17,14 +17,7 @@ LOADERS = {
 
 def _names(registry, role):
     kind, field = LOADERS[role]
-    spec = registry.nodes.get(kind, {}).get("input", {}).get("required", {}).get(field)
-    if not spec:
-        return []
-    names = spec[0]
-    if names == "COMBO" and len(spec) > 1:
-        names = spec[1].get("options", [])
-    if not isinstance(names, list):
-        return []
+    names = asset_choices(registry.nodes.get(kind, {}), field) or []
     return sorted({n for n in names if isinstance(n, str) and n.strip()
                    and not PureWindowsPath(n).anchor and ".." not in PureWindowsPath(n).parts})
 

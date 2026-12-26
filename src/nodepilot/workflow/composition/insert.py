@@ -2,7 +2,7 @@
 
 import math
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from ..errors import WorkflowError
 from ..workflow_editor.document import WorkflowDocument, _is_link
@@ -71,3 +71,50 @@ def insert_comfyui_lora(
     if len(operations) == 1:
         raise WorkflowError("该来源没有可改接的 MODEL 或 CLIP 连线")
     return _finish(doc, operations, "lora", object_info_path, apply, out_path)
+
+
+def insert_comfyui_controlnet(
+    workflow_path: str, sampler_id: str, control_net_name: str, image: str,
+    preprocessor: Literal["openpose", "canny", "none"] = "openpose",
+    strength: float = 0.8, start_percent: float = 0.0, end_percent: float = 1.0,
+    apply: bool = False, base_hash: str | None = None,
+    object_info_path: str | None = None, out_path: str | None = None,
+) -> dict[str, Any]:
+    """Insert ControlNet before one sampler. Use a ComfyUI input filename and a matching
+    model. Use none for a prepared control map. Preview, then apply with revision as base_hash.
+    """
+    doc = _load(workflow_path, apply, base_hash)
+    sampler = doc.nodes().get(sampler_id)
+    if (not sampler or sampler["type"] not in {"KSampler", "KSamplerAdvanced"}
+            or sampler.get("mode", 0) != 0):
+        raise WorkflowError("请选择启用的采样器")
+    inputs = doc.data[sampler_id]["inputs"]
+    fields = ("positive", "negative")
+    if not all(_is_link(inputs.get(f)) for f in fields):
+        raise WorkflowError("请先补齐采样器正负条件连线")
+    if not image.strip() or not control_net_name.strip():
+        raise WorkflowError("请选择控制权重和参考图")
+    if not 0 <= start_percent < end_percent <= 1 or not math.isfinite(strength) or strength < 0:
+        raise WorkflowError("控制强度必须非负，控制区间必须在 0 到 1 内且起点小于终点")
+    processors = {"openpose": "OpenposePreprocessor", "canny": "Canny", "none": None}
+    if preprocessor not in processors:
+        raise WorkflowError("不支持该预处理方式")
+    operations = []
+    first = _next_id(doc)
+
+    def add(kind, **values):
+        key = str(first + len(operations))
+        operations.append(dict(op="add_node", node_id=key, class_type=kind, inputs=values))
+        return [key, 0]
+
+    guide = add("LoadImage", image=image)
+    if processors[preprocessor]:
+        guide = add(processors[preprocessor], image=guide)
+    control = add("ControlNetLoader", control_net_name=control_net_name)
+    applied = add("ControlNetApplyAdvanced", positive=inputs["positive"], negative=inputs["negative"],
+                  control_net=control, image=guide, strength=strength,
+                  start_percent=start_percent, end_percent=end_percent)
+    for slot, field in enumerate(fields):
+        operations.append(dict(op="connect", node_id=sampler_id, field=field,
+                               source_id=applied[0], slot=slot))
+    return _finish(doc, operations, "controlnet", object_info_path, apply, out_path)

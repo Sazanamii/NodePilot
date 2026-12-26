@@ -51,6 +51,12 @@ class AutomationTest(unittest.TestCase):
         schema.write_text(json.dumps({
             "Loader": node(["MODEL", "CLIP"]),
             "Sampler": node(["IMAGE"], model="MODEL", steps=["INT", {"min": 1}]),
+            "LoadImage": node(["IMAGE", "MASK"], image=[["pose.png"]]),
+            "OpenposePreprocessor": node(["IMAGE"], image="IMAGE"),
+            "ControlNetLoader": node(["CONTROL_NET"], control_net_name=[["pose.safetensors"]]),
+            "ControlNetApplyAdvanced": node(["CONDITIONING", "CONDITIONING"],
+                positive="CONDITIONING", negative="CONDITIONING", image="IMAGE",
+                control_net="CONTROL_NET", strength="FLOAT", start_percent="FLOAT", end_percent="FLOAT"),
             "LoraLoader": node(["MODEL", "CLIP"], model="MODEL", clip="CLIP",
                                lora_name=[["style.safetensors"]], strength_model="FLOAT", strength_clip="FLOAT"),
             "CheckpointLoaderSimple": node(["MODEL", "CLIP", "VAE"], ckpt_name="STRING"),
@@ -148,6 +154,23 @@ class AutomationTest(unittest.TestCase):
             self.assertTrue(any(str(e[1]) == source and e[2] == 2 and str(e[3]) == roles["decode"]
                                 for e in enhanced["links"]))
             self.assertEqual(output.read_bytes(), original)
+            cn = "insert_comfyui_controlnet"
+            control = dict(workflow_path=saved["output_path"], sampler_id=roles["sampler"],
+                           control_net_name="pose.safetensors", image="pose.png", object_info_path=str(schema))
+            self.assertEqual(call(cn, **control, preprocessor="canny")["status"], "blocked")
+            self.assertEqual(len(call(cn, **control, preprocessor="none")["operations"]), 5)
+            preview = call(cn, **control)
+            self.assertEqual(preview["status"], "preview")
+            result = call(cn, **control, apply=True, base_hash=preview["revision"])
+            self.assertTrue(result["valid"], result)
+            controlled = json.loads(Path(result["output_path"]).read_text(encoding="utf8"))
+            apply_id = next(n["id"] for n in controlled["nodes"] if n["type"] == "ControlNetApplyAdvanced")
+            self.assertEqual([(e[2], str(e[3])) for e in controlled["links"] if e[1] == apply_id],
+                             [(0, roles["sampler"]), (1, roles["sampler"])])
+            self.assertEqual({str(e[1]) for e in controlled["links"] if e[3] == apply_id and e[4] < 2},
+                             {roles["positive"], roles["negative"]})
+            self.assertEqual([n["pos"] for n in enhanced["nodes"]],
+                             [n["pos"] for n in controlled["nodes"][:len(enhanced["nodes"])]])
             ambiguous = directory / "ambiguous.json"
             call("apply_comfyui_workflow_patch", workflow_path=str(output), draft=True,
                  object_info_path=str(schema), out_path=str(ambiguous),

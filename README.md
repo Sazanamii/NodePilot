@@ -294,3 +294,9 @@ nodepilot workflow-repair --workflow draft.json --apply --base-hash $preview.rev
 ### 向现有画布插入 LoRA
 
 MCP 工具 `insert_comfyui_lora` 接收 `workflow_path`、`source_id` 和 `lora_name`，可分别设置 `strength_model`、`strength_clip`。来源选择 CheckpointLoaderSimple 或 LoraLoader。全部直接使用该来源 MODEL 和 CLIP 的分支都会改接，VAE 保持原连接。先核对预览的 operations，再原样传入参数并追加 `apply=true`、`base_hash=预览返回的 revision`，默认另存为 `*.lora.json`。可用 `out_path` 指定新路径。仅剩待填种子时允许保存草稿，执行前需要补种子。节点定义可检查枚举值，不能保证权重与底模兼容。
+
+### 向已有采样器插入 ControlNet
+
+调用 `insert_comfyui_controlnet`，传入 `workflow_path`、`sampler_id`、`control_net_name`、ComfyUI 输入目录中的 `image` 文件名。默认 `preprocessor="openpose"`，也支持 `canny` 或用 `none` 直接读取已处理的控制图。请使用与预处理类型、底模匹配的权重。可设置 `strength`、`start_percent`、`end_percent`。
+
+仅改接指定 KSampler 或 KSamplerAdvanced 的正负条件，保留上游条件链。先预览，再以相同参数追加 `apply=true` 和 `base_hash`（预览的 revision），默认另存为 `*.controlnet.json`。串联多个增强工具时，下一步使用上一步的 output_path。工具不会提交生图任务。

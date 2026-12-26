@@ -15,16 +15,18 @@ from ..workflow.errors import WorkflowError
 async def plan_comfyui_repair(
     ctx: Context, workflow_path: str, object_info_path: str | None = None,
     include_prompt: bool = False, retry_count: int = 0, goal: str = "",
+    allow_remove: bool = False,
 ) -> dict[str, Any]:
     """Preview repairs via client sampling. Shares candidate titles, ports, sampler options and optional goal.
+    Set allow_remove only when the user wants isolated broken processing nodes removed.
     Opt in to share up to 300 characters per CLIPTextEncode prompt. Never writes a workflow.
     Pass returned choices and revision as base_hash to repair_comfyui_workflow to apply.
     """
     args = dict(workflow_path=workflow_path, object_info_path=object_info_path,
-                retry_count=retry_count)
+                retry_count=retry_count, allow_remove=allow_remove)
     result = repair_workflow(**args)
     result.update(choices=[], decision="skipped")
-    if result["valid"] or result["review"]["status"] == "manual":
+    if result["review"]["status"] == "manual" or (result["valid"] and not result["node_options"]):
         return result
     options = decision_data(result, include_prompt)
     if not options:
@@ -47,6 +49,7 @@ async def plan_comfyui_repair(
                     "choice objects, at most one per target input. Follow the goal when choosing "
                     "presets. Prefer standard for ordinary sampling and refine for refinement. Use titles and prompt "
                     "meaning to distinguish positive and negative. Omit uncertain links. "
+                    "Choose remove_isolated only for an explicit cleanup goal. Never connect a removed node. "
                     "If evidence is insufficient return []."
                 ),
                 include_context="none", temperature=0, max_tokens=1500,

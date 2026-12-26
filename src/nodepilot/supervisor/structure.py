@@ -29,19 +29,38 @@ def node_options(doc, registry, gaps):
     return options
 
 
+def removal_options(doc, gaps):
+    """Only disconnected processing nodes with missing inputs can be discarded."""
+    connected = {str(edge[i]) for edge in doc.canvas["links"] for i in (1, 3)}
+    eligible = {"VAEDecode", "VAEEncode", "ImageSharpen"}
+    missing = {}
+    for gap in gaps:
+        key = gap["node_id"]
+        if key not in connected and gap["class_type"] in eligible:
+            missing.setdefault(key, []).append(gap["field"])
+    return [
+        dict(choice=dict(action="remove_isolated", node_id=key),
+             target=doc.data[key]["class_type"], missing=fields)
+        for key, fields in missing.items() if len(doc.data) > 1
+    ]
+
+
 def node_operations(doc, options, choices):
     next_id = max(doc.canvas.get("last_node_id", 0), max(map(int, doc.data), default=0)) + 1
     targets = set()
     operations = []
     for choice in choices:
-        if choice not in [item["choice"] for item in options] or any(
-            type(choice[k][1]) is not int for k in ("samples", "vae")
-        ):
+        if not any(choice == item["choice"] for item in options):
             raise WorkflowError("Unavailable structural repair")
-        target = choice["node_id"], choice["field"]
+        target = choice["node_id"], choice.get("field")
         if target in targets:
             raise WorkflowError("Duplicate structural repair")
         targets.add(target)
+        if choice["action"] == "remove_isolated":
+            operations.append(dict(op="remove_node", node_id=target[0]))
+            continue
+        if any(type(choice[k][1]) is not int for k in ("samples", "vae")):
+            raise WorkflowError("Invalid output slot")
         key = str(next_id)
         next_id += 1
         operations.append(dict(op="add_node", node_id=key, class_type="VAEDecode",

@@ -61,3 +61,7 @@ nodepilot workflow-repair --workflow draft.json --apply --base-hash $preview.rev
 ### Agent 补建解码节点
 
 当必填 IMAGE 端口没有可用来源、本地支持 VAEDecode 且已有可用的采样器 LATENT 和 VAE 输出时，`node_options` 会提供 `add_decode` 候选。模型只能选取已有的来源组合。Python 分配节点 ID 和画布位置，连接采样结果、VAE 与目标端口，整图验证后另存。模型无法指定任意节点类型或直接执行 Patch。
+
+### 可选清理孤立节点
+
+仅在明确需要清理时，调用 `plan_comfyui_repair` 并传入 `allow_remove=true` 和清理目标 `goal`。只有缺少必填端口、完全没有连线且处于启用状态的 VAEDecode、VAEEncode、ImageSharpen 才可能出现 `remove_isolated` 候选。核对节点 ID 后，在 `repair_comfyui_workflow` 中同时传入 `allow_remove=true`、选定的 `choices`、对应的 `base_hash` 和 `apply=true`。只修改另存的副本，保留原文件。结构校验通过不代表工作流一定能出图。

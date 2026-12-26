@@ -11,7 +11,7 @@ from ..workflow.workflow_editor.storage import _write_json_atomic
 from ..workflow.workflow_editor.validation import validate_document
 from .decisions import select_connections
 from .recovery import MAX_RETRIES
-from .structure import node_operations, node_options
+from .structure import node_operations, node_options, removal_options
 from .reviewer import review_workflow_result
 
 
@@ -20,10 +20,12 @@ def repair_workflow(
     base_hash: str | None = None, out_path: str | None = None,
     object_info_path: str | None = None, refresh_schema: bool = False,
     retry_count: int = 0, choices: list[dict[str, Any]] | None = None,
+    allow_remove: bool = False,
 ) -> dict[str, Any]:
     """Preview connections, sampler fixes and pending seeds. Apply saves a new UI file only
     after strict validation. Pass the preview revision as base_hash on apply.
     For ambiguous inputs pass choices from plan_comfyui_repair with base_hash.
+    Removal choices require explicit allow_remove on both preview and apply.
     Random seeds are sampled again on apply. No generation jobs are submitted.
     """
     if type(retry_count) is not int or retry_count < 0:
@@ -50,6 +52,8 @@ def repair_workflow(
     if repairable:
         gaps = plan_connections(doc, registry)
     structural = node_options(doc, registry, gaps) if gaps else []
+    if allow_remove and gaps:
+        structural += removal_options(doc, gaps)
     if choices:
         if not repairable or not all(isinstance(c, dict) for c in choices):
             raise WorkflowError("Invalid repair choices")
@@ -57,7 +61,9 @@ def repair_workflow(
         operations += select_connections(gaps, [c for c in choices if "value" not in c and "action" not in c])
         operations += select_parameters(parameters, [c for c in choices if "value" in c])
     if repairable:
-        operations += [gap["operation"] for gap in gaps if "operation" in gap]
+        removed = {op["node_id"] for op in operations if op["op"] == "remove_node"}
+        operations += [g["operation"] for g in gaps if "operation" in g
+                       and g["node_id"] not in removed and g["operation"]["source_id"] not in removed]
         if doc.pending():
             operations.append(dict(op="set_seeds", scope="pending", seed=seed))
         if operations and retry_count < MAX_RETRIES:

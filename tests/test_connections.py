@@ -42,6 +42,33 @@ class ConnectionTest(unittest.TestCase):
     def check(self, **kwargs):
         return auto_connect_workflow(str(self.path), object_info_path=str(self.info), **kwargs)
 
+    def test_isolated_removal_requires_opt_in_and_exact_choice(self):
+        from nodepilot.supervisor.repair import repair_workflow
+
+        info = json.loads(self.info.read_text())
+        info["VAEDecode"] = schema(["IMAGE"], samples="LATENT", vae="VAE")
+        info["Latent"] = schema(["LATENT"])
+        self.info.write_text(json.dumps(info))
+        self.create("Latent", "VAEDecode")
+        original = self.path.read_bytes()
+        args = dict(workflow_path=str(self.path), object_info_path=str(self.info))
+        self.assertFalse(repair_workflow(**args)["node_options"])
+        plan = repair_workflow(**args, allow_remove=True)
+        choice = plan["node_options"][0]["choice"]
+        self.assertEqual(choice, dict(action="remove_isolated", node_id="2"))
+        args.update(base_hash=plan["revision"], apply=True)
+        with self.assertRaises(WorkflowError):
+            repair_workflow(**args, choices=[choice])
+        with self.assertRaises(WorkflowError):
+            repair_workflow(**args, allow_remove=True, choices=[dict(choice, node_id="1")])
+        saved = repair_workflow(**args, allow_remove=True, choices=[choice])
+        self.assertEqual(saved["operations"], [dict(op="remove_node", node_id="2")])
+        self.assertEqual(self.path.read_bytes(), original)
+        self.assertEqual(len(json.loads(Path(saved["output_path"]).read_text())["nodes"]), 1)
+        linked = self.check(apply=True)
+        check = repair_workflow(linked["output_path"], object_info_path=str(self.info), allow_remove=True)
+        self.assertFalse(check["node_options"])
+
     def test_agent_repair_fallback_and_rejection(self):
         import asyncio
         from unittest.mock import AsyncMock, Mock

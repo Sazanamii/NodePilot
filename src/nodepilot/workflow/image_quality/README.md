@@ -22,3 +22,9 @@
 区分刻意的艺术效果与质量缺陷。例如用户要求浅景深时，背景虚化不应直接判为画质差。缺少判断依据时标记为待确认。
 
 结果交给 `supervisor/`，由外部 Agent 决定保留图片、调整参数、修改工作流或请求人工复核。检测模块本身不改图、不触发重新生成。
+
+## 本地检测
+
+调用 MCP 工具 `inspect_comfyui_images`，传入 image_paths 以及可选的 min_width、min_height。命令行示例为 `nodepilot image-quality result.png --min-width 1024`。每次接收 1 至 16 张 PNG、JPEG 或 WebP 静态图，每张最多 64 MiB、3200 万像素。透明区域按白底合成。
+
+在长边至多 1024 像素的灰度缩略图上统计亮度、边缘响应、近黑和近白比例。亮度 0 至 5 或 250 至 255 占比达 35% 时提示复核。边缘响应均值低于 1 时提示细节较少。这些阈值是经验值，valid 仅表示未触发本地提醒。把结果交给 review_workflow_result 并指定 workflow 为 image_quality，可获得复核建议。

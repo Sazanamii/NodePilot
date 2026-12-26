@@ -1,6 +1,7 @@
 """生成外部 Agent 的分发建议，不直接调用模型或执行工具。"""
 
 ROUTES = {
+    "image_quality": ("agent", "quality_agent", "Review image findings against the user's goal"),
     "seed": ("rule", "parameters", "使用 set_seeds 填写待定种子，再校验工作流"),
     "parameters": ("agent", "parameter_agent", "对照节点 Schema 检查参数类型、范围和候选值"),
     "connections": ("agent", "connection_agent", "检查来源节点、端口索引、类型及环路"),

@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 Workflow = Literal["comfyui_info", "workflow_editor", "parameters", "connections",
-                   "execution", "lora_training"]
+                   "execution", "image_quality", "lora_training"]
 
 
 @dataclass(frozen=True)

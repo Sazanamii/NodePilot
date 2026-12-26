@@ -379,3 +379,7 @@ MCP 工具 `optimize_comfyui_workflow` 面向已验证、已填种子的本地 U
 2. 调用 `patch_comfyui_canvas`，传入 tab、base_hash（读取结果的 revision）和 operations。支持工作流编辑器的参数、连线、增删节点和种子操作。默认仅预览，未完成草稿可显式设 draft=true。
 3. 核对后原样传参并增加 apply=true。Python 备份当前 UI 0.4 JSON 至工作目录的 .nodepilot/canvas-backups，再向读取时的浏览器连接发送一次性写回请求。页面重新检查当前画布，遇到版本变化会拒绝。加载异常或回读不一致时尝试恢复。
 4. applied 表示已更新浏览器内存，未触发出图或主动保存。遇到 verify_canvas 时先重新读取，必要时拖入 backup_path 恢复，避免直接重复操作。自定义控件、子图及特殊连线可能不兼容，建议先用普通工作流测试。
+
+**可选的真实画布联调测试**
+
+在独立测试环境打开可丢弃的空白画布，运行 `nodepilot canvas` 确认 node_count 为 0 并取得 tab。切换到项目目录，执行 `.venv\Scripts\python.exe tests/live_canvas.py --tab <标签页标识>`，将占位符替换为实际标识。脚本通过 MCP stdio 在该画布添加两个节点、连接 LATENT、写入固定种子并验证旧版本会被拒绝。它会保留测试草稿和备份，不会提交生图任务。常规单元测试不会运行此脚本。

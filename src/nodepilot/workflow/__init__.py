@@ -1,3 +1,3 @@
-from . import comfyui_info, execution, lora_training, workflow_editor
+from . import comfyui_info, composition, execution, lora_training, workflow_editor
 
-WORKFLOWS = (comfyui_info, workflow_editor, execution, lora_training)
+WORKFLOWS = (comfyui_info, workflow_editor, execution, lora_training, composition)

@@ -17,6 +17,16 @@ def _inspect(workflow: Workflow, result: dict[str, Any]) -> tuple[str, list[Issu
         return "needs_review", [Issue("job_failed", str(detail)[-500:])]
     if result.get("success") is False or result.get("submitted") is False:
         return "needs_review", [Issue.from_error(result)]
+    if workflow == "connections" and isinstance(result.get("gaps"), list):
+        issues = [
+            Issue(str(gap.get("reason", "missing_link")), "必填端口仍未连接",
+                  str(gap.get("node_id", "")), str(gap.get("field", "")))
+            for gap in result["gaps"] if isinstance(gap, dict) and not gap.get("applied")
+        ]
+        if issues:
+            return "needs_review", issues
+        if result.get("remaining_count") == 0 and result.get("valid") is not False:
+            return "passed", []
     if result.get("valid") is False:
         return "needs_review", [Issue("incomplete_draft", "工作流尚未通过严格校验")]
     if state == "unknown":
@@ -58,7 +68,7 @@ def review_workflow_result(
         "status": status,
         "retry_count": retry_count,
         "max_retries": MAX_RETRIES,
-        "context": {k: result[k] for k in ("workflow_path", "output_path", "revision",
+        "context": {k: result[k] for k in ("workflow_path", "output_path", "revision", "output_revision",
                                           "prompt_id", "job_id") if k in result},
         "findings": findings,
     }

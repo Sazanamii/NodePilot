@@ -1,0 +1,72 @@
+from pathlib import Path
+from typing import Any, Literal
+
+from ..workflow.connections.port_matcher import plan_connections
+from ..workflow.errors import WorkflowError
+from ..workflow.workflow_editor.document import WorkflowDocument
+from ..workflow.workflow_editor.patch import prepare_patch
+from ..workflow.workflow_editor.registry import NodeRegistry
+from ..workflow.workflow_editor.storage import _write_json_atomic
+from ..workflow.workflow_editor.validation import validate_document
+from .recovery import MAX_RETRIES
+from .reviewer import review_workflow_result
+
+
+def repair_workflow(
+    workflow_path: str, apply: bool = False, seed: int | Literal["random"] = "random",
+    base_hash: str | None = None, out_path: str | None = None,
+    object_info_path: str | None = None, refresh_schema: bool = False,
+    retry_count: int = 0,
+) -> dict[str, Any]:
+    """Preview safe connections and pending seeds. Apply saves a new UI file only
+    after strict validation. Pass the preview revision as base_hash on apply.
+    Random seeds are sampled again on apply. No generation jobs are submitted.
+    """
+    if type(retry_count) is not int or retry_count < 0:
+        raise WorkflowError("retry_count 必须是非负整数")
+    doc = WorkflowDocument.load(workflow_path)
+    if base_hash is not None and base_hash != doc.revision:
+        raise WorkflowError("工作流已变化，请重新预览")
+    registry = NodeRegistry.load(object_info_path, refresh_schema)
+    initial = validate_document(doc, registry)
+    errors = initial
+    gaps = []
+    operations = []
+    changes = []
+    output = None
+    candidate = doc
+    if initial and all(e["code"] in {"missing_input", "pending_seed"} for e in initial):
+        gaps = plan_connections(doc, registry)
+        operations = [gap["operation"] for gap in gaps if "operation" in gap]
+        if doc.pending():
+            operations.append(dict(op="set_seeds", scope="pending", seed=seed))
+        if operations and retry_count < MAX_RETRIES:
+            candidate, changes, errors = prepare_patch(doc, operations, registry, draft=True)
+            if not errors:
+                errors = validate_document(candidate, registry)
+            if apply:
+                retry_count += 1
+                if not errors:
+                    output = (Path(out_path).expanduser().resolve() if out_path else
+                              doc.path.with_name(f"{doc.path.stem}.repaired.json"))
+                    if WorkflowDocument.load(doc.path).revision != doc.revision:
+                        raise WorkflowError("修复期间工作流已变化，请重新预览")
+                    _write_json_atomic(output, candidate.canvas, overwrite=False)
+
+    ports = {(gap["node_id"], gap["field"]) for gap in gaps}
+    routed = [
+        dict(e, code="link_required") if e["code"] == "missing_input"
+        and (str(e["node_id"]), e["field"]) in ports else e
+        for e in errors
+    ]
+    result = dict(
+        workflow_path=str(doc.path), revision=doc.revision,
+        output_path=str(output) if output else None,
+        output_revision=candidate.revision if output else None,
+        status=("saved" if output else "blocked" if errors else "preview" if initial else "passed"),
+        valid=not errors, initial_errors=initial, errors=errors, gaps=gaps,
+        operations=operations, applied_count=len(operations) if output else 0,
+        changes=changes if output else [],
+    )
+    result["review"] = review_workflow_result("workflow_editor", dict(result, errors=routed), retry_count)
+    return result

@@ -2,9 +2,13 @@
 
 通过 CLI 或 MCP 查询本地 ComfyUI 环境、搭建 UI 画布、启动独立 LoRA 训练、提交任务并查询结果。环境清单仅扫描文件。执行任务需要已启动的 ComfyUI。
 
+## 按需组合工作流
+
+[主体、场景与细节组合](templates/README.md) 提供小型参数示例。MCP 工具 `compose_sdxl_workflow` 按需求创建节点和连线，输出可编辑的 UI 草稿。
+
 ## 安装
 
-要求 Python 3.11+。CLI 查询使用标准库；MCP 接入使用官方 Python MCP SDK。
+要求 Python 3.11+。安装时会同时安装 PyYAML 与官方 Python MCP SDK。
 
 ```bash
 python -m pip install -e .
@@ -39,6 +43,29 @@ NodePilot 提供 `get_comfyui_inventory(keyword=None, refresh=False)` 工具，�
 **修改 MCP 配置后必须新建会话。**Agent 询问 ComfyUI 插件、底模或 LoRA 时，应优先调用此工具，而不是重复遍历文件。工具通过 `COMFYUI_ROOT` 定位安装目录，ComfyUI 服务无需启动。
 
 ## UI 工作流编辑和执行
+
+### 补齐缺失连线
+
+MCP 工具 `auto_connect_comfyui_workflow` 默认只预览。传入 `workflow_path`，检查返回的 `gaps` 和 `proposed_count`，再用 `apply=true` 并把预览的 `revision` 作为 `base_hash` 提交。CLI 示例：
+
+```powershell
+$preview = nodepilot workflow-connect --workflow draft.json --json | ConvertFrom-Json
+$preview.gaps | Format-List
+nodepilot workflow-connect --workflow draft.json --apply --base-hash $preview.revision --out connected.json
+```
+
+只处理当前图中未连接的必填端口，跳过禁用、旁路节点、普通控件和可选输入。排除自身和下游节点。现有连接保持不变，缺少来源时不会自动新增节点。
+
+| gaps 中的 reason | 处理方式 |
+| --- | --- |
+| unique | 唯一精确匹配，写入时自动补线 |
+| multiple_candidates | 多个候选，核实是否需要经过 LoRA 等中间节点 |
+| check_role | 条件端口或同类型多输入，按语义确定角色 |
+| non_exact_type | 联合类型或通配符，需确认 |
+| no_candidate | 检查上游节点及画布端口定义 |
+| cycle_risk | 多条提议一起应用可能构成环路，暂不应用 |
+
+返回的 `gaps` 描述原图。写入后看 `applied_count` 和 `remaining_count`，也可把结果交给 `review_workflow_result`，指定 `workflow="connections"`。如果已有校验错误或没有可补的连接，不会生成文件。部分补线允许保留草稿。后续用 `output_path` 和 `output_revision` 对新文件执行显式 `connect`，最后再进行严格校验。
 
 工作流文件统一为 ComfyUI UI 0.4 JSON，可拖入画布修改。旧 API 工作流文件不再读取或写出。提交时在内存中生成 /prompt 所需的参数，同时附上 UI 画布元数据。修改画布后先导出或保存 JSON，再由 NodePilot 读取。当前没有实时同步。
 
@@ -247,3 +274,17 @@ nodepilot lora-plan --template train_test_50_768 --output-name wencheng_v2_test
 nodepilot lora-start --template train_test_50_768 --output-name wencheng_v2_test
 nodepilot lora-job --job-id JOB_ID
 ```
+
+### Supervisor 自动修复
+
+通过 MCP 调用 `repair_comfyui_workflow`，传入 `workflow_path` 预览。确认后传入 `apply=true` 和预览的 `base_hash=revision`。也可以在命令行运行以下操作。
+
+```powershell
+$preview = nodepilot workflow-repair --workflow draft.json --json | ConvertFrom-Json
+$preview.operations
+nodepilot workflow-repair --workflow draft.json --apply --base-hash $preview.revision --seed 123
+```
+
+只补唯一且安全的连线和标记为待填的种子。显式设置的 0 保留。默认随机种子在保存时重新抽取。严格校验通过后另存为 `draft.repaired.json`，已有同名文件时可用 `--out` 更换路径。原文件保持不变。
+
+`initial_errors` 和 `gaps` 描述原图，`errors` 描述本轮校验问题。仅 `status=saved` 表示已写入。遇到歧义会丢弃整批修改，调用方可根据 `review.findings` 选择 Agent，并结合原图和 `operations` 重新制定完整方案。每次申请修复最多尝试一轮，MCP 调用方可传回 `review.retry_count`，达到 3 次后停止自动修复。不会自动调用模型或提交生成任务。

@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any
 
 from ..errors import WorkflowError, run_with_errors
+from ..connections import auto_connect_workflow
 from .storage import _read_json
 from .document import get_workflow_summary
 from .validation import validate_workflow
@@ -88,7 +89,45 @@ def _run_patch(args: argparse.Namespace) -> int:
     return 0 if view["success"] else 1
 
 
+def _run_connect(args: argparse.Namespace) -> int:
+    result = auto_connect_workflow(
+        args.workflow, apply=args.apply, base_hash=args.base_hash, out_path=args.out,
+        object_info_path=args.object_info, refresh_schema=args.refresh_schema,
+    )
+    _print_view(result, args.json)
+    return int(bool(result["errors"]))
+
+
+def _run_repair(args: argparse.Namespace) -> int:
+    from ...supervisor.repair import repair_workflow
+
+    result = repair_workflow(
+        args.workflow, apply=args.apply, seed=args.seed, base_hash=args.base_hash,
+        out_path=args.out, object_info_path=args.object_info, refresh_schema=args.refresh_schema,
+    )
+    _print_view(result, args.json)
+    return int(bool(result["errors"]))
+
+
 def register(subparsers: Any) -> None:
+    repair = subparsers.add_parser("workflow-repair", help="Check connections and pending seeds")
+    repair.add_argument("--workflow", required=True)
+    repair.add_argument("--apply", action="store_true")
+    repair.add_argument("--seed", type=lambda value: value if value == "random" else int(value), default="random")
+    repair.add_argument("--out")
+    repair.add_argument("--base-hash")
+    _add_schema_arguments(repair)
+    repair.set_defaults(handler=lambda args: run_with_errors(_run_repair, args))
+
+
+    connect = subparsers.add_parser("workflow-connect", help="预览或补齐唯一匹配的必填端口")
+    connect.add_argument("--workflow", required=True)
+    connect.add_argument("--apply", action="store_true", help="将确定的连接另存为新草稿")
+    connect.add_argument("--out", help="另存路径，仅在 --apply 时使用")
+    connect.add_argument("--base-hash", help="检查预览时的版本号")
+    _add_schema_arguments(connect)
+    connect.set_defaults(handler=lambda args: run_with_errors(_run_connect, args))
+
     summary = subparsers.add_parser(
         "workflow-summary", help="读取 UI 工作流的精简节点摘要"
     )

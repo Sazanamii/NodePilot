@@ -5,7 +5,6 @@ from typing import Any
 
 from ..connections import apply_connection
 from ..errors import WorkflowError
-from ..parameters import set_node_parameters
 from .canvas import SEEDS, make_node, read_canvas, widget_values
 from .sync import set_seed, sync_canvas
 from .storage import _write_json_atomic
@@ -48,6 +47,43 @@ def apply_workflow_patch(
         raise WorkflowError(f"输出文件已存在，拒绝覆盖: {output}")
 
     registry = NodeRegistry.load(object_info_path, refresh_schema)
+    candidate, changes, errors = prepare_patch(document, operations, registry, draft)
+    if errors:
+        return {
+            "success": False,
+            "valid": False,
+            "workflow_path": str(document.path),
+            "output_path": None,
+            "revision": document.revision,
+            "changes": [],
+            "error_count": len(errors),
+            "errors": errors,
+            "schema_source": registry.source,
+        }
+
+    _write_json_atomic(output, candidate.canvas)
+    return {
+        "success": True,
+        "valid": not validate_document(candidate, registry) if draft else True,
+        "pending_seeds": candidate.pending(),
+        "workflow_path": str(document.path),
+        "output_path": str(output),
+        "previous_revision": document.revision,
+        "revision": candidate.revision,
+        "changes": changes,
+        "error_count": 0,
+        "errors": [],
+        "schema_source": registry.source,
+    }
+
+
+def prepare_patch(
+    document: WorkflowDocument,
+    operations: list[dict[str, Any]],
+    registry: NodeRegistry,
+    draft: bool = False,
+) -> tuple[WorkflowDocument, list[dict[str, Any]], list[dict[str, Any]]]:
+    """Apply and round-trip check a candidate in memory without saving it."""
     candidate = copy.deepcopy(document)
     errors = []
     changes = []
@@ -100,6 +136,9 @@ def apply_workflow_patch(
             changes.append({"op": op, "node_id": node_id})
             continue
         if op == "set_parameters":
+            # 参数模块复用编辑器校验，执行操作时再加载以避免初始化互相依赖。
+            from ..parameters import set_node_parameters
+
             updates, issues = set_node_parameters(candidate, registry, node_id, values)
             changes.extend(updates)
             errors.extend(issues)
@@ -123,33 +162,9 @@ def apply_workflow_patch(
             continue
     errors.extend(validate_document(candidate, registry, draft))
     if errors:
-        return {
-            "success": False,
-            "valid": False,
-            "workflow_path": str(document.path),
-            "output_path": None,
-            "revision": document.revision,
-            "changes": [],
-            "error_count": len(errors),
-            "errors": errors,
-            "schema_source": registry.source,
-        }
-
+        return document, [], errors
     sync_canvas(candidate)
     # Reject edits that cannot survive a UI save and reload.
     if read_canvas(candidate.canvas) != candidate.data:
         raise WorkflowError("UI 控件与节点参数不一致，已取消保存")
-    _write_json_atomic(output, candidate.canvas)
-    return {
-        "success": True,
-        "valid": not validate_document(candidate, registry) if draft else True,
-        "pending_seeds": candidate.pending(),
-        "workflow_path": str(document.path),
-        "output_path": str(output),
-        "previous_revision": document.revision,
-        "revision": candidate.revision,
-        "changes": changes,
-        "error_count": 0,
-        "errors": [],
-        "schema_source": registry.source,
-    }
+    return candidate, changes, []

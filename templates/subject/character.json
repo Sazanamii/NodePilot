@@ -1,0 +1,5 @@
+{
+  "checkpoint": "animagine-xl-4.0-opt.safetensors",
+  "subject": "a solo wandering swordswoman in a dark indigo cloak, full body, ink illustration",
+  "negative": "blurry, watermark, extra limbs"
+}

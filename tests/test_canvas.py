@@ -26,6 +26,26 @@ class CanvasTest(unittest.TestCase):
     def edit(self, operations, **options):
         return apply_workflow_patch(self.path, operations, object_info_path=self.schema, **options)
 
+    def test_repair_pending_only_and_guard_output(self):
+        from nodepilot.supervisor.repair import repair_workflow
+
+        self.edit([
+            dict(op="add_node", node_id="1", class_type="KSamplerAdvanced"),
+            dict(op="add_node", node_id="2", class_type="KSampler", inputs={"seed": 0}),
+        ], create=True, draft=True)
+        args = dict(workflow_path=str(self.path), object_info_path=str(self.schema), apply=True)
+        with self.assertRaises(WorkflowError):
+            repair_workflow(**args, base_hash="stale")
+        self.assertEqual(repair_workflow(**args, retry_count=3)["review"]["status"], "manual")
+        saved = repair_workflow(**args, seed=123)
+        doc = WorkflowDocument.load(saved["output_path"])
+        self.assertEqual(doc.data["1"]["inputs"]["noise_seed"], 123)
+        self.assertEqual(doc.data["2"]["inputs"]["seed"], 0)
+        self.assertFalse(doc.pending())
+        with self.assertRaises(WorkflowError):
+            repair_workflow(**args, seed=456)
+        self.assertEqual(WorkflowDocument.load(saved["output_path"]).revision, doc.revision)
+
     def test_pending_and_manual_edits(self):
         operations = [
             dict(op="add_node", node_id="1", class_type="KSampler", pos=[25, 75]),

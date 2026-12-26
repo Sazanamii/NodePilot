@@ -99,6 +99,17 @@ def _validate_value(
     return []
 
 
+def port_match(actual: str, expected: str) -> str | None:
+    """匹配结果供图校验和连线建议共用。通配符及联合类型需要人工选择。"""
+    types = {t.strip() for t in actual.split(",")}
+    accepted = {t.strip() for t in expected.split(",")}
+    if "*" in types | accepted:
+        return "wildcard"
+    if types.isdisjoint(accepted):
+        return None
+    return "exact" if len(types) == len(accepted) == 1 else "union"
+
+
 def validate_document(
     document: WorkflowDocument, registry: NodeRegistry, draft: bool = False
 ) -> list[dict[str, Any]]:
@@ -151,9 +162,7 @@ def validate_document(
                 expected = "COMBO" if isinstance(spec[0], list) else spec[0]
                 actual = outputs[slot]
                 if isinstance(actual, str) and isinstance(expected, str):
-                    types = {t.strip() for t in actual.split(",")}
-                    accepted = {t.strip() for t in expected.split(",")}
-                    if "*" not in types | accepted and types.isdisjoint(accepted):
+                    if port_match(actual, expected) is None:
                         errors.append(_error(node_id, field, "link_type", f"{actual} 无法连接到 {expected}"))
                 continue
             if not _editable_spec(spec) or (len(spec) > 1 and isinstance(spec[1], dict)

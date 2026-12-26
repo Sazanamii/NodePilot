@@ -1,0 +1,4 @@
+{
+  "pose_image": "replace-with-your-pose.png",
+  "pose_model": "OpenPoseXL2.safetensors"
+}

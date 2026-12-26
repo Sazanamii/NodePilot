@@ -1,0 +1,4 @@
+{
+  "lora": "wencheng_v1.safetensors",
+  "lora_strength": 0.8
+}

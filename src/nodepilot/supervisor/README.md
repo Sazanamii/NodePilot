@@ -24,4 +24,18 @@
 
 示例中的连线错误交给 `connection_agent`。这些名称是外部 Agent 的角色标签。第一版由调用方显式发起审查、选择修复方案、调用已有 Workflow 并重新校验。每实际尝试一次修复，调用方将 retry_count 加一。达到 3 次仍有错误时建议人工处理。
 
-模块不持久化计数，不自动调用模型、写入工作流或重新启动任务。错误消息和日志仅作为诊断数据，传入前应移除敏感信息。
+审查工具本身只读，计数由调用方维护。传入日志前请移除敏感信息。
+
+### Supervisor 自动修复
+
+通过 MCP 调用 `repair_comfyui_workflow`，传入 `workflow_path` 预览。确认后传入 `apply=true` 和预览的 `base_hash=revision`。也可以在命令行运行以下操作。
+
+```powershell
+$preview = nodepilot workflow-repair --workflow draft.json --json | ConvertFrom-Json
+$preview.operations
+nodepilot workflow-repair --workflow draft.json --apply --base-hash $preview.revision --seed 123
+```
+
+只补唯一且安全的连线和标记为待填的种子。显式设置的 0 保留。默认随机种子在保存时重新抽取。严格校验通过后另存为 `draft.repaired.json`，已有同名文件时可用 `--out` 更换路径。原文件保持不变。
+
+`initial_errors` 和 `gaps` 描述原图，`errors` 描述本轮校验问题。仅 `status=saved` 表示已写入。遇到歧义会丢弃整批修改，调用方可根据 `review.findings` 选择 Agent，并结合原图和 `operations` 重新制定完整方案。每次申请修复最多尝试一轮，MCP 调用方可传回 `review.retry_count`，达到 3 次后停止自动修复。不会自动调用模型或提交生成任务。

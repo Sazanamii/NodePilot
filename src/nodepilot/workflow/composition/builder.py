@@ -1,0 +1,138 @@
+"""按语义角色搭建 SDXL 图，所有节点和连线通过原有 Patch 校验。"""
+
+from typing import Any
+
+from ..errors import WorkflowError
+from ..parameters import load_presets, resolve_sampling
+from ..workflow_editor import apply_workflow_patch
+
+
+class Graph:
+    def __init__(self):
+        self.operations = []
+        self.roles = {}
+        self.rows = {}
+
+    def add(self, role, kind, column, **inputs):
+        node_id = str(len(self.roles) + 1)
+        self.roles[role] = node_id
+        row = self.rows.get(column, 0)
+        self.rows[column] = row + 1
+        self.operations.append(dict(op="add_node", node_id=node_id, class_type=kind,
+                                    inputs=inputs, pos=[column * 440, row * 490]))
+        return [node_id, 0]
+
+
+def compose_sdxl_workflow(
+    workflow_path: str,
+    checkpoint: str,
+    subject: str,
+    negative: str = "",
+    scene: str = "",
+    background_top: str = "",
+    lighting: str = "",
+    action: str = "",
+    pose_image: str | None = None,
+    pose_model: str | None = None,
+    lora: str | None = None,
+    lora_strength: float = 0.8,
+    detail: float = 0.0,
+    refine_scale: float = 1.0,
+    brightness: float = 1.0,
+    seed: int | None = None,
+    object_info_path: str | None = None,
+    presets_path: str | None = None,
+    preset: str | None = None,
+    agent_params: dict[str, Any] | None = None,
+    user_params: dict[str, Any] | None = None,
+    refine_preset: str | None = None,
+    refine_agent_params: dict[str, Any] | None = None,
+    refine_user_params: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build a new SDXL UI graph from a subject and optional independent effects.
+
+    Pass scene, action and lighting as text. For pose guidance provide both a
+    ComfyUI input image and a compatible OpenPose ControlNet filename. Detail
+    controls sharpening. background_top confines extra conditioning to the upper
+    45% of the scene. refine_scale > 1 adds a second latent pass (up to 2x).
+    Omit seed to leave a draft. Never submits a job.
+    Sampling defaults come from presets.yaml. Put suggested steps, cfg,
+    sampler_name, scheduler and denoise in agent_params. Reserve user_params
+    for explicit user requests, which take priority. Use refine_* for pass two.
+    """
+    if not subject.strip() or not checkpoint.strip():
+        raise WorkflowError("请提供主体描述和 SDXL 底模")
+    if bool(pose_image) != bool(pose_model):
+        raise WorkflowError("姿态控制需要同时指定 pose_image 和 pose_model")
+    if not 0 <= detail <= 5 or not 0 <= brightness <= 2:
+        raise WorkflowError("detail 范围为 0–5，brightness 范围为 0–2")
+    if not 1 <= refine_scale <= 2:
+        raise WorkflowError("refine_scale 范围为 1–2")
+    sampling = resolve_sampling(
+        load_presets(presets_path), guided=bool(pose_image), two_pass=refine_scale > 1,
+        preset=preset, agent_params=agent_params, user_params=user_params,
+        refine_preset=refine_preset, refine_agent_params=refine_agent_params,
+        refine_user_params=refine_user_params,
+    )
+    graph = Graph()
+    add = graph.add
+    model = add("checkpoint", "CheckpointLoaderSimple", 0, ckpt_name=checkpoint)
+    clip, vae = [model[0], 1], [model[0], 2]
+    if lora:
+        model = add("lora", "LoraLoader", 1, model=model, clip=clip,
+                    lora_name=lora, strength_model=lora_strength, strength_clip=lora_strength)
+        clip = [model[0], 1]
+
+    text = subject
+    column = 0
+    for role, prompt in (("action", action), ("scene", scene), ("lighting", lighting)):
+        if prompt.strip():
+            text = add(role, "StringConcatenate", column, string_a=text,
+                       string_b=prompt, delimiter=", ")
+            column += 1
+    column = max(column, 2 if lora else 1)
+    positive = add("positive", "CLIPTextEncode", column, clip=clip, text=text)
+    negative_cond = add("negative", "CLIPTextEncode", column, clip=clip, text=negative)
+    latent = add("latent", "EmptyLatentImage", column, width=1024, height=1024, batch_size=1)
+    column += 1
+    if background_top.strip():
+        background = add("background", "CLIPTextEncode", column - 1,
+                         clip=clip, text=background_top)
+        region = add("background_area", "ConditioningSetAreaPercentage", column,
+                     conditioning=background, x=0.0, y=0.0, width=1.0, height=0.45, strength=0.8)
+        positive = add("scene_combine", "ConditioningCombine", column + 1,
+                       conditioning_1=positive, conditioning_2=region)
+        column += 2
+    if pose_image:
+        image = add("pose_image", "LoadImage", 0, image=pose_image)
+        pose = add("pose", "OpenposePreprocessor", 1, image=image)
+        control = add("controlnet", "ControlNetLoader", 0, control_net_name=pose_model)
+        positive = add("pose_control", "ControlNetApplyAdvanced", column,
+                       positive=positive, negative=negative_cond, control_net=control,
+                       image=pose, strength=0.8, start_percent=0.0, end_percent=1.0)
+        negative_cond = [positive[0], 1]
+        column += 1
+    samples = add("sampler", "KSampler", column, model=model, positive=positive,
+                  negative=negative_cond, latent_image=latent, **sampling["sampler"]["values"])
+    if refine_scale > 1:
+        scaled = add("upscale", "LatentUpscaleBy", column + 1, samples=samples,
+                     upscale_method="bislerp", scale_by=refine_scale)
+        column += 2
+        samples = add("refine", "KSampler", column, model=model, positive=positive,
+                      negative=negative_cond, latent_image=scaled, **sampling["refine"]["values"])
+    image = add("decode", "VAEDecode", column + 1, samples=samples, vae=vae)
+    column += 2
+    if brightness != 1.0:
+        image = add("brightness", "AdjustBrightness", column, images=image, factor=brightness)
+        column += 1
+    if detail:
+        image = add("detail", "ImageSharpen", column, image=image, alpha=detail)
+        column += 1
+    add("output", "SaveImage", column, images=image, filename_prefix="NodePilot")
+    if seed is not None:
+        graph.operations.append(dict(op="set_seeds", seed=seed))
+    result = apply_workflow_patch(workflow_path, graph.operations, create=True,
+                                  draft=seed is None, object_info_path=object_info_path)
+    result["roles"] = graph.roles
+    result["sampling"] = sampling
+    return result

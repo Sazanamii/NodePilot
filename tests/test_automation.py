@@ -51,6 +51,16 @@ class AutomationTest(unittest.TestCase):
         schema.write_text(json.dumps({
             "Loader": node(["MODEL", "CLIP"]),
             "Sampler": node(["IMAGE"], model="MODEL", steps=["INT", {"min": 1}]),
+            "CheckpointLoaderSimple": node(["MODEL", "CLIP", "VAE"], ckpt_name="STRING"),
+            "CLIPTextEncode": node(["CONDITIONING"], clip="CLIP", text="STRING"),
+            "EmptyLatentImage": node(["LATENT"], width="INT", height="INT", batch_size="INT"),
+            "KSampler": node(["LATENT"], model="MODEL", positive="CONDITIONING",
+                               negative="CONDITIONING", latent_image="LATENT", seed="INT",
+                               steps="INT", cfg="FLOAT", sampler_name="STRING",
+                               scheduler="STRING", denoise="FLOAT"),
+            "VAEDecode": node(["IMAGE"], samples="LATENT", vae="VAE"),
+            "ImageSharpen": node(["IMAGE"], image="IMAGE", alpha="FLOAT"),
+            "SaveImage": node([], images="IMAGE", filename_prefix="STRING"),
         }))
         path = directory / "train.json"
         common = dict(workflow_path=str(path), object_info_path=str(schema))
@@ -84,6 +94,23 @@ class AutomationTest(unittest.TestCase):
 
             recipes = call("list_lora_templates")
             self.assertIn("templates", recipes)
+            for detail, expected in [(0.0, 7), (0.25, 8)]:
+                output = directory / f"subject-{detail}.json"
+                built = call("compose_sdxl_workflow", workflow_path=str(output),
+                             object_info_path=str(schema), checkpoint="model", subject="forest",
+                             detail=detail, seed=42, agent_params={"steps": 30},
+                             user_params={"steps": 40})
+                self.assertTrue(built["valid"], built)
+                roles = built["roles"]
+                self.assertEqual(len(roles), expected)
+                self.assertEqual("detail" in roles, bool(detail))
+                graph = json.loads(output.read_text(encoding="utf8"))
+                sampler = next(n for n in graph["nodes"] if n["type"] == "KSampler")
+                self.assertEqual(sampler["widgets_values_named"]["steps"], 40)
+                self.assertEqual(built["sampling"]["sampler"]["sources"]["steps"], "user")
+                source = roles["detail" if detail else "decode"]
+                self.assertTrue(any(str(link[1]) == source and str(link[3]) == roles["output"]
+                                    for link in graph["links"]))
             built = call("apply_comfyui_workflow_patch", **common, create=True, operations=[
                 dict(op="add_node", node_id="1", class_type="Loader", inputs={}),
                 dict(op="add_node", node_id="4", class_type="Sampler",
@@ -95,6 +122,25 @@ class AutomationTest(unittest.TestCase):
             self.assertEqual(canvas["nodes"][0]["outputs"][0]["links"], [1])
             self.assertEqual(canvas["nodes"][1]["inputs"][0]["link"], 1)
             patch = "apply_comfyui_workflow_patch"
+            gap = call(patch, **common, draft=True, out_path=str(directory / "gap.json"),
+                       operations=[dict(op="disconnect", node_id="4", field="model")])
+            connect = "auto_connect_comfyui_workflow"
+            args = dict(workflow_path=gap["output_path"], object_info_path=str(schema))
+            preview = call(connect, **args)
+            self.assertEqual(preview["proposed_count"], 1)
+            self.assertIsNone(preview["output_path"])
+            repair = "repair_comfyui_workflow"
+            proposal = call(repair, **args)
+            self.assertEqual(proposal["status"], "preview")
+            saved = call(repair, **args, apply=True, base_hash=proposal["revision"])
+            self.assertEqual(saved["status"], "saved")
+            self.assertEqual(saved["review"]["status"], "passed")
+            self.assertTrue(Path(saved["output_path"]).exists())
+            repaired = call(connect, **args, apply=True, base_hash=preview["revision"])
+            self.assertEqual(repaired["applied_count"], 1)
+            self.assertTrue(repaired["valid"])
+            self.assertEqual(json.loads(Path(repaired["output_path"]).read_text())["links"][0][1:],
+                             [1, 0, 4, 0, "MODEL"])
             link = dict(op="connect", node_id="4", field="model", source_id="1", slot=0)
             for change, code in [
                 (dict(link, source_id="4"), "cycle"),

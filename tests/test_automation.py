@@ -28,6 +28,11 @@ class AutomationTest(unittest.TestCase):
                 self.wfile.write(json.dumps(value).encode())
 
             def do_POST(self):
+                if self.path == "/nodepilot/canvas":
+                    data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                    if self.headers.get("X-NodePilot") != "1":
+                        return self.send_error(403)
+                    return self.respond(dict(tab="tab-test", canvas=live))
                 if self.path != "/prompt":
                     return self.send_error(404)
                 prompts.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
@@ -186,6 +191,13 @@ class AutomationTest(unittest.TestCase):
                 source = roles["detail" if detail else "decode"]
                 self.assertTrue(any(str(link[1]) == source and str(link[3]) == roles["output"]
                                     for link in graph["links"]))
+            live = json.loads(output.read_text(encoding="utf8"))
+            snapshot = directory / "snapshot.json"
+            current = call("get_comfyui_canvas", out_path=str(snapshot))
+            self.assertEqual(current["tab"], "tab-test")
+            self.assertEqual(json.loads(snapshot.read_text(encoding="utf8")), live)
+            selected = call("get_comfyui_canvas", tab=current["tab"], node_id=roles["sampler"])
+            self.assertEqual(selected["nodes"][0]["parameters"]["steps"], 40)
             image = directory / "result.png"
             metadata = PngImagePlugin.PngInfo()
             metadata.add_text("workflow", "secret")

@@ -2,6 +2,7 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
+from ..workflow.canvas_bridge import get_comfyui_canvas
 from ..workflow.composition.insert import insert_comfyui_controlnet, insert_comfyui_lora
 from ..workflow.composition import compose_sdxl_workflow
 from ..workflow.connections import auto_connect_workflow
@@ -100,6 +101,7 @@ def register(mcp: FastMCP) -> None:
     mcp.tool()(insert_comfyui_controlnet)
     mcp.tool()(search_comfyui_nodes)
     mcp.tool()(get_comfyui_node_schema)
+    mcp.tool()(get_comfyui_canvas)
     mcp.tool()(get_comfyui_workflow)
     mcp.tool()(validate_comfyui_workflow)
     mcp.tool()(apply_comfyui_workflow_patch)

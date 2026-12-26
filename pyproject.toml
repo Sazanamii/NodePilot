@@ -24,3 +24,6 @@ package-dir = {"" = "src"}
 where = ["src"]
 include = ["nodepilot*"]
 namespaces = false
+
+[tool.setuptools.package-data]
+"nodepilot.workflow.canvas_bridge.extension" = ["web/*.js"]

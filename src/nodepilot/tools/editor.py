@@ -58,7 +58,7 @@ def validate_comfyui_workflow(
     refresh_schema: bool = False,
     object_info_path: str | None = None,
 ) -> dict[str, Any]:
-    """Check UI graph inputs, parameters, links and cycles without executing."""
+    """Check UI validity and submission blockers. Inspect can_submit, output_nodes and warnings."""
     return validate_workflow(workflow_path, object_info_path, refresh_schema)
 
 

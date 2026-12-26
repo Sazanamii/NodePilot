@@ -357,6 +357,21 @@ class AutomationTest(unittest.TestCase):
                 dict(op="set_parameters", node_id="4", values={"steps": 42})])
             self.assertTrue(edited["success"])
             common["workflow_path"] = edited["output_path"]
+            strict_schema = directory / "execution-schema.json"
+            definitions = json.loads(schema.read_text())
+            for definition in definitions.values():
+                definition["output_node"] = False
+            strict_schema.write_text(json.dumps(definitions))
+            strict = dict(common, object_info_path=str(strict_schema))
+            check = call("validate_comfyui_workflow", **strict)
+            self.assertTrue(check["valid"])
+            self.assertFalse(check["can_submit"])
+            self.assertEqual(check["blockers"][0]["code"], "no_output")
+            self.assertFalse(call("submit_comfyui_workflow", **strict)["submitted"])
+            self.assertFalse(prompts)
+            definitions["Sampler"]["output_node"] = True
+            strict_schema.write_text(json.dumps(definitions))
+            self.assertEqual(call("validate_comfyui_workflow", **strict)["output_nodes"], ["4"])
             submitted = call("submit_comfyui_workflow", **common, base_hash=edited["revision"])
             self.assertEqual(submitted["prompt_id"], job)
             self.assertEqual(prompts[0]["extra_data"]["extra_pnginfo"]["workflow"],

@@ -383,3 +383,7 @@ MCP 工具 `optimize_comfyui_workflow` 面向已验证、已填种子的本地 U
 **可选的真实画布联调测试**
 
 在独立测试环境打开可丢弃的空白画布，运行 `nodepilot canvas` 确认 node_count 为 0 并取得 tab。切换到项目目录，执行 `.venv\Scripts\python.exe tests/live_canvas.py --tab <标签页标识>`，将占位符替换为实际标识。脚本通过 MCP stdio 在该画布添加两个节点、连接 LATENT、写入固定种子并验证旧版本会被拒绝。它会保留测试草稿和备份，不会提交生图任务。常规单元测试不会运行此脚本。
+
+### 提交前检查
+
+`validate_comfyui_workflow` 和 `workflow-validate` 的 valid 表示图结构和参数校验结果，can_submit 表示是否通过本地提交检查。blockers 列出已确认的无输出、禁用或旁路节点、训练节点等阻塞项。warnings 提示未通向输出的分支、重复权重加载和空潜空间低降噪等情况，不会自动删除节点。节点定义缺少 output_node 时跳过可达性推断并给出提示。提交工具会再次校验。

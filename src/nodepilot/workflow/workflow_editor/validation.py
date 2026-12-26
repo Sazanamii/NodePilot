@@ -2,6 +2,7 @@ from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 from typing import Any
 
+from .health import graph_health
 from .registry import NodeRegistry
 from .document import _is_link, WorkflowDocument
 
@@ -186,14 +187,16 @@ def validate_workflow(
     document = WorkflowDocument.load(workflow_path)
     registry = NodeRegistry.load(object_info_path, refresh_schema)
     errors = validate_document(document, registry)
+    health = graph_health(document, registry)
     return {
         "workflow_path": str(document.path),
         "revision": document.revision,
         "valid": not errors,
         "error_count": len(errors),
         "errors": errors,
-        "warnings": [],
-        "checks": ["seed_assignment", "node_types", "input_names", "parameter_values", "required_inputs", "connections", "cycles"],
+        **health,
+        "can_submit": not errors and not health["blockers"],
+        "checks": ["seed_assignment", "node_types", "input_names", "parameter_values", "required_inputs", "connections", "cycles", "graph_health"],
         "schema_source": registry.source,
     }
 

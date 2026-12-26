@@ -1,6 +1,7 @@
 from typing import Any
 from uuid import UUID
 
+from ..workflow_editor.health import graph_health
 from ..workflow_editor.validation import validate_document
 from ..workflow_editor import WorkflowDocument, NodeRegistry
 from ..errors import WorkflowError
@@ -15,13 +16,11 @@ def submit_workflow(workflow_path: str, base_hash: str | None = None,
     doc = WorkflowDocument.load(workflow_path)
     if base_hash is not None and doc.revision != base_hash:
         raise WorkflowError("工作流版本已变化")
-    if any(node["class_type"] == "TrainLoraNode" for node in doc.data.values()):
-        raise WorkflowError("LoRA 训练请使用独立的 start_lora_training")
-    errors = validate_document(doc, NodeRegistry.load(object_info_path))
+    registry = NodeRegistry.load(object_info_path)
+    health = graph_health(doc, registry)
+    errors = validate_document(doc, registry) + health["blockers"]
     if errors:
-        return {"submitted": False, "errors": errors}
-    if any(n.get("mode", 0) != 0 for n in doc.canvas["nodes"]):
-        raise WorkflowError("含禁用或旁路节点，请在 ComfyUI 画布执行")
+        return dict(submitted=False, errors=errors, revision=doc.revision, warnings=health["warnings"])
     result = _request("/prompt", {"prompt": doc.data, "extra_data": {
         "extra_pnginfo": {"workflow": doc.canvas}
     }})

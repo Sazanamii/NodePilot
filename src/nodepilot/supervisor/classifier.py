@@ -3,6 +3,10 @@ from .context import Issue, Workflow
 
 def classify(workflow: Workflow, issue: Issue) -> str:
     """优先识别业务错误码，避免把提交前的校验错误归为运行故障。"""
+    if issue.code in {"inactive_node", "no_output"}:
+        return "workflow_editor"
+    if issue.code == "training_node":
+        return "lora_training"
     if issue.code == "pending_seed":
         return "seed"
     if issue.code in {"invalid_link", "invalid_slot", "missing_source", "link_type",

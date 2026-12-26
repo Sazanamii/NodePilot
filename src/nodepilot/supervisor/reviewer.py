@@ -11,6 +11,8 @@ def _inspect(workflow: Workflow, result: dict[str, Any]) -> tuple[str, list[Issu
     errors = result.get("errors")
     if isinstance(errors, list) and errors:
         return "needs_review", [Issue.from_error(error) for error in errors]
+    if result.get("blockers"):
+        return "needs_review", [Issue.from_error(error) for error in result["blockers"]]
     state = result.get("state")
     if state in ("error", "failed", "interrupted") or result.get("error"):
         detail = result.get("error") or result.get("messages") or result.get("log_tail") or state

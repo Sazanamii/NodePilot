@@ -19,10 +19,11 @@ class AutomationTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, directory)
         job = str(uuid4())
         prompts = []
+        failed_job = str(uuid4())
 
         class Handler(BaseHTTPRequestHandler):
-            def respond(self, value):
-                self.send_response(200)
+            def respond(self, value, status=200):
+                self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
                 self.wfile.write(json.dumps(value).encode())
@@ -40,9 +41,18 @@ class AutomationTest(unittest.TestCase):
                 if self.path != "/prompt":
                     return self.send_error(404)
                 prompts.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                if len(prompts) == 2:
+                    issue = dict(type="value_not_in_list", message="Not available",
+                                 extra_info=dict(input_name="ckpt_name", received_value="private"))
+                    return self.respond(dict(error={}, node_errors={"1": dict(errors=[issue])}), 400)
                 self.respond({"prompt_id": job})
 
             def do_GET(self):
+                if self.path == "/history/" + failed_job:
+                    error = dict(node_id="4", node_type="Sampler", exception_type="torch.OutOfMemoryError",
+                                 current_inputs={"private": 1}, traceback=["private"])
+                    status = dict(status_str="error", completed=False, messages=[["execution_error", error]])
+                    return self.respond({failed_job: dict(status=status)})
                 if self.path == "/history/" + job:
                     self.respond({job: {"status": {"status_str": "success", "completed": True},
                                         "outputs": {"5": {}}}})
@@ -391,4 +401,14 @@ class AutomationTest(unittest.TestCase):
             self.assertEqual(prompts[0]["prompt"]["4"]["inputs"]["steps"], 42)
             result = call("get_comfyui_job", prompt_id=job)
             self.assertEqual(result["state"], "success")
-
+            rejected = call("submit_comfyui_workflow", **common)
+            self.assertFalse(rejected["submitted"])
+            self.assertNotIn("private", json.dumps(rejected))
+            review = call("review_workflow_result", workflow="execution", result=rejected)
+            self.assertEqual(review["findings"][0]["recovery"]["target"], "inventory_agent")
+            failed = call("get_comfyui_job", prompt_id=failed_job)
+            self.assertNotIn("private", json.dumps(failed))
+            self.assertEqual(failed["errors"][0]["node_id"], "4")
+            review = call("review_workflow_result", workflow="execution", result=failed)
+            self.assertEqual(review["findings"][0]["recovery"]["target"], "parameter_agent")
+            self.assertEqual(len(prompts), 2)

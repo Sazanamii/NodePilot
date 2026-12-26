@@ -60,7 +60,7 @@ async def optimize(doc, run_dir, output_dir, goal, limit, timeout, schema, revie
                 if job["state"] == "success":
                     break
                 if job["state"] not in {"running", "pending", "unknown"}:
-                    return history.save("job_failed", job_state=job["state"])
+                    return history.save("job_failed", job_state=job["state"], errors=job.get("errors", []))
                 remaining = deadline - monotonic()
                 if remaining <= 0:
                     return history.save("timeout")

@@ -15,6 +15,14 @@ def _request(path: str, payload: dict | None = None) -> dict:
         with opener.open(request, timeout=30) as response:
             return json.load(response)
     except urllib.error.HTTPError as exc:
+        if path == "/prompt" and exc.code == 400:
+            try:
+                rejected = json.loads(exc.read(1024 * 1024))
+            except ValueError:
+                rejected = None
+            if isinstance(rejected, dict) and ("error" in rejected or "node_errors" in rejected):
+                return dict(error=rejected.get("error"), node_errors=rejected.get("node_errors"))
+            raise WorkflowError("ComfyUI HTTP 400: invalid or oversized validation response") from exc
         raise WorkflowError(f"ComfyUI HTTP {exc.code} {exc.read(4096).decode(errors='replace')}") from exc
     except (OSError, ValueError) as exc:
         raise WorkflowError(f"ComfyUI 请求失败 {path} {exc}") from exc

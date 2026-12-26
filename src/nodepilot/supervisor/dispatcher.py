@@ -1,6 +1,8 @@
 """生成外部 Agent 的分发建议，不直接调用模型或执行工具。"""
 
 ROUTES = {
+    "out_of_memory": ("agent", "parameter_agent", "检查图像分辨率、批量和模型占用，先预览调整方案"),
+    "interrupted": ("manual", "user", "保留已中断状态，等待用户决定是否重新提交"),
     "image_quality": ("agent", "quality_agent", "Review image findings against the user's goal"),
     "seed": ("rule", "parameters", "使用 set_seeds 填写待定种子，再校验工作流"),
     "parameters": ("agent", "parameter_agent", "对照节点 Schema 检查参数类型、范围和候选值"),

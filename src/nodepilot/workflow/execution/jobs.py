@@ -6,6 +6,7 @@ from ..workflow_editor.validation import validate_document
 from ..workflow_editor import WorkflowDocument, NodeRegistry
 from ..errors import WorkflowError
 from .client import _request
+from .diagnostics import execution_errors, submission_errors
 
 
 def submit_workflow(workflow_path: str, base_hash: str | None = None,
@@ -24,7 +25,12 @@ def submit_workflow(workflow_path: str, base_hash: str | None = None,
     result = _request("/prompt", {"prompt": doc.data, "extra_data": {
         "extra_pnginfo": {"workflow": doc.canvas}
     }})
-    return {"submitted": bool(result.get("prompt_id")), "revision": doc.revision, **result}
+    issues = submission_errors(result)
+    if not result.get("prompt_id"):
+        return dict(submitted=False, revision=doc.revision, errors=issues or [
+            dict(code="prompt_rejected", message="ComfyUI did not return a prompt_id")])
+    result.pop("node_errors", None)
+    return dict(result, submitted=True, revision=doc.revision, warnings=health["warnings"] + issues)
 
 
 def get_job(prompt_id: str) -> dict[str, Any]:
@@ -36,9 +42,11 @@ def get_job(prompt_id: str) -> dict[str, Any]:
     item = _request("/history/" + key).get(key)
     if item is not None:
         status = item.get("status", {})
-        return {"prompt_id": key, "state": status.get("status_str", "unknown"),
-                "outputs": item.get("outputs", {}),
-                "messages": [] if status.get("completed") else status.get("messages", [])}
+        errors = execution_errors(status)
+        state = status.get("status_str", "unknown")
+        if errors:
+            state = "interrupted" if errors[-1]["code"] == "interrupted" else "error"
+        return dict(prompt_id=key, state=state, outputs=item.get("outputs", {}), errors=errors)
     queue = _request("/queue")
     for state in ("running", "pending"):
         if any(row[1] == key for row in queue.get("queue_" + state, [])):

@@ -391,3 +391,7 @@ MCP 工具 `optimize_comfyui_workflow` 面向已验证、已填种子的本地 U
 ### 查看和恢复画布历史
 
 `list_comfyui_canvas_backups` 按新到旧列出当前工作目录的自动备份，支持 limit 和 offset。先用 get_comfyui_canvas 获取 tab、revision 和 workflow_id。选择同一工作流的 backup_id，调用 `restore_comfyui_canvas`，以当前 revision 作为 base_hash。预览 diff 后，追加返回的 backup_revision 和 apply=true 再调用。恢复前自动备份当前画布，返回的 backup_id 可用于撤销本次恢复。恢复不会提交生成任务。不同工作流 ID、已过期版本或无法解析的节点会阻止写入。仅恢复可信的本地备份。
+
+### 运行错误审查
+
+`submit_comfyui_workflow` 将 ComfyUI 返回的 HTTP 400 节点校验问题整理到 errors。若服务已接受任务，部分分支的问题列入 warnings。查询 `get_comfyui_job` 时使用 state 和 errors 判断失败节点，错误摘要取代了原始 messages。调用 `review_workflow_result` 并传入 workflow 为 execution，可获得模型资源、参数、连线或人工复核建议。异常文本可能含本地信息，分享前请核对。诊断本身不重新排队。

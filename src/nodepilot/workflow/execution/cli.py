@@ -10,7 +10,7 @@ def _run(args: argparse.Namespace) -> int:
     result = (get_job(args.prompt_id) if args.feature == "workflow-job"
               else submit_workflow(args.workflow, args.base_hash, args.object_info))
     print(json.dumps(result, ensure_ascii=False))
-    return int(result.get("submitted") is False or result.get("state") == "error")
+    return int(result.get("submitted") is False or result.get("state") in {"error", "failed", "interrupted"})
 
 
 def register(subparsers: Any) -> None:

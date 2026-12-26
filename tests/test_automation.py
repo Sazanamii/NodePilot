@@ -95,9 +95,11 @@ class AutomationTest(unittest.TestCase):
         path = directory / "train.json"
         common = dict(workflow_path=str(path), object_info_path=str(schema))
 
+        features = directory / "features.yaml"
+        features.write_text("features: {image_quality: {vision_review: true}}", encoding="utf8")
         with subprocess.Popen(
             [sys.executable, "-m", "nodepilot.mcp_server"],
-            env={**os.environ, "COMFYUI_URL": url},
+            env={**os.environ, "COMFYUI_URL": url, "NODEPILOT_FEATURES_PATH": str(features)},
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf8",
         ) as process:
             self.addCleanup(process.kill)

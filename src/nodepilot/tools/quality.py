@@ -9,6 +9,7 @@ from mcp.server.fastmcp import Context, FastMCP
 from mcp.shared.exceptions import McpError
 from pydantic import ValidationError
 
+from .features import Features
 from ..workflow.optimization import get_optimization_history
 from ..workflow.optimization.loop import optimize
 from ..workflow.errors import WorkflowError
@@ -117,8 +118,13 @@ async def optimize_comfyui_workflow(
                           object_info_path, review)
 
 
-def register(mcp: FastMCP) -> None:
-    mcp.tool()(optimize_comfyui_workflow)
-    mcp.tool()(get_optimization_history)
-    mcp.tool()(inspect_comfyui_images)
-    mcp.tool()(review_comfyui_image)
+def register(mcp: FastMCP, settings: Features) -> None:
+    if settings.optimization.enabled:
+        mcp.tool()(get_optimization_history)
+    if settings.can_optimize:
+        mcp.tool()(optimize_comfyui_workflow)
+    if settings.image_quality.enabled:
+        if settings.image_quality.python_check:
+            mcp.tool()(inspect_comfyui_images)
+        if settings.image_quality.vision_review:
+            mcp.tool()(review_comfyui_image)

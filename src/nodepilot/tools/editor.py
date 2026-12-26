@@ -103,10 +103,13 @@ def register(mcp: FastMCP) -> None:
     mcp.tool()(insert_comfyui_controlnet)
     mcp.tool()(search_comfyui_nodes)
     mcp.tool()(get_comfyui_node_schema)
+    mcp.tool()(get_comfyui_workflow)
+    mcp.tool()(validate_comfyui_workflow)
+    mcp.tool()(apply_comfyui_workflow_patch)
+
+
+def register_canvas(mcp: FastMCP) -> None:
     mcp.tool()(get_comfyui_canvas)
     mcp.tool()(patch_comfyui_canvas)
     mcp.tool()(list_comfyui_canvas_backups)
     mcp.tool()(restore_comfyui_canvas)
-    mcp.tool()(get_comfyui_workflow)
-    mcp.tool()(validate_comfyui_workflow)
-    mcp.tool()(apply_comfyui_workflow_patch)

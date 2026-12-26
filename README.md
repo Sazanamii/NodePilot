@@ -2,6 +2,32 @@
 
 通过 CLI 或 MCP 查询本地 ComfyUI 环境、搭建 UI 画布、启动独立 LoRA 训练、提交任务并查询结果。环境清单仅扫描文件。执行任务需要已启动的 ComfyUI。
 
+## 按需启用 MCP 工具
+
+编辑 [features.yaml](features.yaml) 后重启 NodePilot MCP 服务，并让客户端刷新工具列表或新建会话。默认保留 Python 本地检测，关闭视觉审查与自动迭代。关闭的工具不会注册，Agent 也不能通过 MCP 直接调用它们。
+
+| 配置项 | 控制的 MCP 工具 |
+| --- | --- |
+| inventory | 本地环境清单 |
+| workflow_planner | 自然语言工作流规划 |
+| workflow_editor | 组合工作流、插入增强、节点搜索、文件编辑与校验 |
+| canvas_bridge | 实时画布读取、修改和备份恢复 |
+| dependencies | 创建与核对依赖清单 |
+| lora_training | LoRA 模板、训练规划、启动与查询 |
+| execution | 提交生图、任务查询和进度通知 |
+| supervisor | 错误审查、修复规划和修复 |
+| image_quality.enabled | 图片检查与视觉审查总开关 |
+| image_quality.python_check | 本地批量检测工具 inspect_comfyui_images |
+| image_quality.vision_review | 视觉审查工具 review_comfyui_image |
+| optimization.enabled | 优化历史查询和自动迭代总开关 |
+| optimization.auto_regenerate | 允许注册自动迭代工具 optimize_comfyui_workflow |
+
+只需本地检查时，保留默认值即可。完全关闭图片检查时把 image_quality.enabled 设为 false。若只需读取历史，可以单独开启 optimization.enabled。自动迭代需同时开启 optimization 的两个开关、image_quality 的三个开关和 execution。即使注册了自动迭代工具，仍需调用时传入 execute=true 和 use_vision=true。视觉审查只有在 use_vision=true 时才会请求模型看图。关闭视觉审查不影响文字规划和连线决策的模型调用。
+
+配置按 NODEPILOT_FEATURES_PATH 环境变量、服务工作目录的 features.yaml、源码项目根目录、安装包默认配置的顺序查找，使用第一份匹配文件。建议在 MCP 客户端的 env 中指定绝对路径，避免启动目录变化导致加载错误。配置文件必须包含 features 映射，未指定字段使用默认值。请使用不带引号的 true 或 false。指定路径不存在、键重复或拼写错误时服务拒绝启动。
+
+这些开关控制 MCP 入口。CLI 和 Python 函数可独立使用，其他工具仍可复用内部模块。例如关闭 workflow_editor 后，画布桥接仍可使用底层 Patch 引擎，若要禁止实时画布编辑请同时关闭 canvas_bridge。
+
 ## 按需组合工作流
 
 [主体、场景与细节组合](templates/README.md) 提供小型参数示例。MCP 工具 `compose_sdxl_workflow` 按需求创建节点和连线，输出可编辑的 UI 草稿。

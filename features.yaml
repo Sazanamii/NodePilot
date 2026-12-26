@@ -1,0 +1,19 @@
+# 修改后重启 NodePilot MCP 服务。仅控制 MCP 工具，不影响 CLI 和直接 Python 调用。
+features:
+  inventory: true
+  workflow_planner: true
+  workflow_editor: true
+  dependencies: true
+  canvas_bridge: true
+  lora_training: true
+  execution: true
+  supervisor: true
+
+  image_quality:
+    enabled: true
+    python_check: true
+    vision_review: false  # 开启后仍须在调用时指定 use_vision=true 才会发送缩略图
+
+  optimization:
+    enabled: false        # 单独开启可读取历史
+    auto_regenerate: false  # 还需要 execution 和上面三个图像开关

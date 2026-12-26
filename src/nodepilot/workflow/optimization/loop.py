@@ -6,6 +6,7 @@ from time import monotonic
 import anyio
 
 from ..errors import WorkflowError
+from ..execution.progress import wait_for_job
 from ..execution import get_job, submit_workflow
 from ..workflow_editor.document import WorkflowDocument
 from ..workflow_editor.patch import prepare_patch
@@ -54,17 +55,22 @@ async def optimize(doc, run_dir, output_dir, goal, limit, timeout, schema, revie
                 return history.save("submission_failed", errors=submitted.get("errors", []))
             record["prompt_id"] = submitted["prompt_id"]
             history.save("waiting")
-            deadline = monotonic() + timeout
-            while True:
-                job = await anyio.to_thread.run_sync(get_job, record["prompt_id"])
-                if job["state"] == "success":
-                    break
-                if job["state"] not in {"running", "pending", "unknown"}:
-                    return history.save("job_failed", job_state=job["state"], errors=job.get("errors", []))
-                remaining = deadline - monotonic()
-                if remaining <= 0:
-                    return history.save("timeout")
-                await anyio.sleep(min(2, remaining))
+
+            last_save = 0.0
+
+            async def on_progress(event):
+                nonlocal last_save
+                record["progress"] = event
+                now = monotonic()
+                if now - last_save >= 0.5 or event["event"] == "executing":
+                    history.save("waiting")
+                    last_save = now
+
+            job = await wait_for_job(record["prompt_id"], timeout, on_progress, poll=get_job, clock=monotonic)
+            if job["state"] == "timeout":
+                return history.save("timeout")
+            if job["state"] != "success":
+                return history.save("job_failed", job_state=job["state"], errors=job.get("errors", []))
             paths = output_paths(job.get("outputs", {}), root)
             if not paths:
                 return history.save("no_output")

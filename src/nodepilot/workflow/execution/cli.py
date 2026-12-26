@@ -1,16 +1,25 @@
 import argparse
+import asyncio
 import json
 from typing import Any
 
 from ..errors import run_with_errors
+from .progress import wait_for_job
 from .jobs import submit_workflow, get_job
 
 
 def _run(args: argparse.Namespace) -> int:
-    result = (get_job(args.prompt_id) if args.feature == "workflow-job"
-              else submit_workflow(args.workflow, args.base_hash, args.object_info, args.lock, args.root))
+    if args.feature == "workflow-submit":
+        result = submit_workflow(args.workflow, args.base_hash, args.object_info, args.lock, args.root)
+    elif args.wait:
+        async def notify(event):
+            print(json.dumps(event, ensure_ascii=False), flush=True)
+
+        result = asyncio.run(wait_for_job(args.prompt_id, args.timeout, notify))
+    else:
+        result = get_job(args.prompt_id)
     print(json.dumps(result, ensure_ascii=False))
-    return int(result.get("submitted") is False or result.get("state") in {"error", "failed", "interrupted"})
+    return int(result.get("submitted") is False or result.get("state") in {"error", "failed", "interrupted", "timeout"})
 
 
 def register(subparsers: Any) -> None:
@@ -22,5 +31,7 @@ def register(subparsers: Any) -> None:
     submit.add_argument("--root")
     job = subparsers.add_parser("workflow-job", help="查询 ComfyUI 任务")
     job.add_argument("--prompt-id", required=True)
+    job.add_argument("--wait", action="store_true")
+    job.add_argument("--timeout", type=int, default=300)
     for parser in (submit, job):
         parser.set_defaults(handler=lambda args: run_with_errors(_run, args))

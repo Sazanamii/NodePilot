@@ -414,3 +414,9 @@ nodepilot workflow-verify --workflow examples/sdxl-draft.json
 **可选的严格提交检查**
 
 为已填种子的工作流创建带 hash_files=true 的清单，在 submit_comfyui_workflow 中传入 lock_path，或使用 `nodepilot workflow-submit --workflow ready.json --lock ready.lock.json`。提交前会重新扫描本地环境、刷新节点定义并核验依赖。若显式提供 object_info_path 则采用该文件，同时需要用 root 指定本地安装目录。发现变化或未核实项时不提交，并返回 dependencies 供 Agent 排查。快速清单未计算文件摘要，存在权重或输入图时无法通过严格检查。省略 lock_path 保留原有的提交方式。自动迭代工具不会隐式启用严格检查。
+
+### 等待任务和查看进度
+
+拿到 prompt_id 后可调用 `wait_comfyui_job`，默认等待 300 秒，可用 timeout_seconds 设置 1 至 3600 秒。命令行示例为 `nodepilot workflow-job --prompt-id <任务 UUID> --wait --timeout 300`，每条进度和最终结果各占一行 JSON。仅查询一次可继续使用 get_comfyui_job。
+
+工具通过 WebSocket 接收当前节点和采样步数，只处理匹配 prompt_id 的消息。MCP 客户端需提供 progressToken 才能收到中途通知。通知计数表示收到的进度条数，消息中的步数属于当前节点。最终结果以 ComfyUI 历史为准。若服务端将事件定向到其他客户端，或连接不可用，仍通过队列及历史轮询。超时返回 timeout 和 last_state，不取消、不重新提交，网络请求可能额外占用时间。自动优化的每轮历史也会保存最近收到的 progress。

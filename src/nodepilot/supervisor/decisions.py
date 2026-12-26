@@ -32,7 +32,7 @@ def decision_data(result, include_prompt):
     if doc.revision != result["revision"]:
         raise WorkflowError("Workflow changed during planning")
     nodes = doc.nodes()
-    options = []
+    options = list(result['parameter_options'])
     for gap in result["gaps"]:
         if gap["reason"] not in {"check_role", "multiple_candidates"}:
             continue
@@ -56,7 +56,7 @@ def parse_choices(content):
     try:
         choices = json.loads(content)
     except (ValueError, TypeError, RecursionError) as exc:
-        raise WorkflowError("Expected a JSON array of connection choices") from exc
+        raise WorkflowError("Expected a JSON array of repair choices") from exc
     if not isinstance(choices, list):
-        raise WorkflowError("Expected a JSON array of connection choices")
+        raise WorkflowError("Expected a JSON array of repair choices")
     return choices

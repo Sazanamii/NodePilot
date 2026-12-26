@@ -26,6 +26,40 @@ class CanvasTest(unittest.TestCase):
     def edit(self, operations, **options):
         return apply_workflow_patch(self.path, operations, object_info_path=self.schema, **options)
 
+    def test_sampler_repair_uses_local_limits_and_preserves_valid_fields(self):
+        from nodepilot.supervisor.repair import repair_workflow
+
+        schema = json.loads(self.schema.read_text())
+        required = schema["KSampler"]["input"]["required"]
+        required.update(scheduler=[["beta", "normal"]], cfg=["FLOAT", {"default": 6.5}],
+                        denoise=["FLOAT", {"default": 0.7}])
+        self.schema.write_text(json.dumps(schema))
+        self.edit([dict(op="add_node", node_id="1", class_type="KSampler",
+                        inputs=dict(steps=35, seed=0, scheduler="beta", cfg=6.5, denoise=0.7))],
+                  create=True)
+        required["steps"][1].update(min=1, max=24)
+        required["scheduler"] = [["normal", "simple"]]
+        required["denoise"][1].update(min=0, max=0.66)
+        self.schema.write_text(json.dumps(schema))
+        args = dict(workflow_path=str(self.path), object_info_path=str(self.schema))
+        report = repair_workflow(**args)
+        self.assertEqual(report["status"], "blocked")
+        options = [item["choice"] for item in report["parameter_options"]]
+        self.assertEqual({(c["field"], c["value"]) for c in options},
+                         {("steps", 20), ("steps", 24), ("scheduler", "normal"),
+                          ("scheduler", "simple"), ("denoise", 0.65)})
+        args.update(base_hash=report["revision"], apply=True)
+        for field, value in [("steps", 25), ("steps", 24.0), ("seed", 1), ("cfg", 6.0)]:
+            with self.assertRaises(WorkflowError):
+                repair_workflow(**args, choices=[dict(node_id="1", field=field, value=value)])
+        selected = [c for c in options if c["value"] in (24, "normal", 0.65)]
+        with self.assertRaises(WorkflowError):
+            repair_workflow(**args, choices=selected * 2)
+        saved = repair_workflow(**args, choices=selected)
+        doc = WorkflowDocument.load(saved["output_path"])
+        self.assertEqual(doc.data["1"]["inputs"], dict(steps=24, scheduler="normal",
+                                                       denoise=0.65, cfg=6.5, seed=0))
+
     def test_repair_pending_only_and_guard_output(self):
         from nodepilot.supervisor.repair import repair_workflow
 

@@ -49,3 +49,11 @@ nodepilot workflow-repair --workflow draft.json --apply --base-hash $preview.rev
 - `skipped` 表示无需或无法请求模型。`abstained`、`incomplete`、`rejected`、`sampling_failed`、`context_too_large` 需要检查候选或补充信息。预览不会保存或提交任务。
 
 静态校验只确认结构和参数合法，无法判断正负提示词的语义是否正确。模型不能借此接口删除节点、替换已有连线或改写参数。
+
+### Agent 辅助采样参数修复
+
+`plan_comfyui_repair` 同时检查 KSampler 和 KSamplerAdvanced 已有的 steps、cfg、sampler_name、scheduler、denoise。只处理类型、枚举和上下限错误。有效值、连接、模型路径和提示词保持原样。待填种子仍由 Python 单独处理。
+
+可传入 `goal="二次细化，优先使用 refine 预设"`。调用 Sampling 时宿主模型会收到 goal 和候选参数信息，请勿在 goal 中填写敏感内容。Python 将项目预设、节点默认值以及本地采样器和调度器列表按 Schema 过滤。返回的 `parameter_options` 中，`sources` 标明每个候选值的来源。
+
+例如本地 steps 上限为 24 时，standard 的 25 会被排除。若候选中存在 24，模型可返回 `{"node_id":"3","field":"steps","value":24}`。与连线选择一起传入 `repair_comfyui_workflow` 的 choices，带上预览的 base_hash。未解决的错误会阻止整批保存。没有合法候选时需要手动处理。此功能不评价画质，也不会调整已经合法的参数。

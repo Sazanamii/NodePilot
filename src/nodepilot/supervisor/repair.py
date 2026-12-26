@@ -2,6 +2,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from ..workflow.connections.port_matcher import plan_connections
+from ..workflow.parameters.repair import parameter_options, select_parameters
 from ..workflow.errors import WorkflowError
 from ..workflow.workflow_editor.document import WorkflowDocument
 from ..workflow.workflow_editor.patch import prepare_patch
@@ -19,7 +20,7 @@ def repair_workflow(
     object_info_path: str | None = None, refresh_schema: bool = False,
     retry_count: int = 0, choices: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Preview safe connections and pending seeds. Apply saves a new UI file only
+    """Preview connections, sampler fixes and pending seeds. Apply saves a new UI file only
     after strict validation. Pass the preview revision as base_hash on apply.
     For ambiguous inputs pass choices from plan_comfyui_repair with base_hash.
     Random seeds are sampled again on apply. No generation jobs are submitted.
@@ -38,12 +39,20 @@ def repair_workflow(
     output = None
     candidate = doc
     if choices and not base_hash:
-        raise WorkflowError("Connection choices require base_hash")
-    repairable = bool(initial) and all(e["code"] in {"missing_input", "pending_seed"} for e in initial)
+        raise WorkflowError("Repair choices require base_hash")
+    parameters = parameter_options(doc, registry, initial)
+    targets = {(p["choice"]["node_id"], p["choice"]["field"]) for p in parameters}
+    repairable = bool(initial) and all(
+        e["code"] in {"missing_input", "pending_seed"} or (e["node_id"], e["field"]) in targets
+        for e in initial
+    )
     if repairable:
         gaps = plan_connections(doc, registry)
     if choices:
-        operations = select_connections(gaps, choices)
+        if not repairable or not all(isinstance(c, dict) for c in choices):
+            raise WorkflowError("Invalid repair choices")
+        operations = select_connections(gaps, [c for c in choices if "value" not in c])
+        operations += select_parameters(parameters, [c for c in choices if "value" in c])
     if repairable:
         operations += [gap["operation"] for gap in gaps if "operation" in gap]
         if doc.pending():
@@ -73,6 +82,7 @@ def repair_workflow(
         output_revision=candidate.revision if output else None,
         status=("saved" if output else "blocked" if errors else "preview" if initial else "passed"),
         valid=not errors, initial_errors=initial, errors=errors, gaps=gaps,
+        parameter_options=parameters if repairable else [],
         operations=operations, applied_count=len(operations) if output else 0,
         changes=changes if output else [],
     )

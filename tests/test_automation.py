@@ -82,10 +82,13 @@ class AutomationTest(unittest.TestCase):
                     response = json.loads(process.stdout.readline())
                     if response.get("method") == "sampling/createMessage":
                         data = response["params"]["messages"][0]["content"]["text"]
-                        options = json.loads(data)
+                        payload = json.loads(data)
+                        self.assertEqual(payload["goal"], "standard")
+                        options = payload["options"]
                         self.assertTrue(all("text" not in item for item in options))
                         choices = [item["choice"] for item in options
-                                   if item["choice"]["source_id"] == roles["positive"]]
+                                   if item["choice"].get("source_id") == roles["positive"]
+                                   or "standard" in item.get("sources", [])]
                         reply = dict(role="assistant", model="test",
                                      content=dict(type="text", text=json.dumps(choices)))
                         process.stdin.write(json.dumps(dict(jsonrpc="2.0", id=response["id"],
@@ -128,12 +131,21 @@ class AutomationTest(unittest.TestCase):
                  object_info_path=str(schema), out_path=str(ambiguous),
                  operations=[dict(op="disconnect", node_id=roles["sampler"], field="positive")])
             params = dict(workflow_path=str(ambiguous), object_info_path=str(schema))
-            plan = call("plan_comfyui_repair", **params)
+            graph = json.loads(ambiguous.read_text(encoding="utf8"))
+            sampler = next(n for n in graph["nodes"] if n["type"] == "KSampler")
+            sampler["widgets_values_named"]["steps"] = "bad"
+            ambiguous.write_text(json.dumps(graph), encoding="utf8")
+            plan = call("plan_comfyui_repair", goal="standard", **params)
+            self.assertEqual(len(plan["choices"]), 2, plan)
             self.assertEqual(plan["decision"], "proposed", plan)
             self.assertIsNone(plan["output_path"])
             fixed = call("repair_comfyui_workflow", **params, apply=True,
                          choices=plan["choices"], base_hash=plan["revision"])
             self.assertEqual(fixed["status"], "saved")
+            repaired_graph = json.loads(Path(fixed["output_path"]).read_text(encoding="utf8"))
+            widgets = next(n for n in repaired_graph["nodes"] if n["type"] == "KSampler")
+            self.assertEqual(widgets["widgets_values_named"]["steps"], 25)
+            self.assertEqual(widgets["widgets_values_named"]["seed"], 42)
             built = call("apply_comfyui_workflow_patch", **common, create=True, operations=[
                 dict(op="add_node", node_id="1", class_type="Loader", inputs={}),
                 dict(op="add_node", node_id="4", class_type="Sampler",

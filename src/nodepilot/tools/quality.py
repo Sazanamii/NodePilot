@@ -1,4 +1,4 @@
-﻿import base64
+import base64
 import json
 from io import BytesIO
 from typing import Any
@@ -9,6 +9,7 @@ from mcp.server.fastmcp import Context, FastMCP
 from mcp.shared.exceptions import McpError
 from pydantic import ValidationError
 
+from ..workflow.optimization import get_optimization_history
 from ..workflow.errors import WorkflowError
 from ..workflow.image_quality import inspect_comfyui_images
 from ..workflow.image_quality.analysis import inspect_image, load_image
@@ -78,5 +79,6 @@ async def review_comfyui_image(
 
 
 def register(mcp: FastMCP) -> None:
+    mcp.tool()(get_optimization_history)
     mcp.tool()(inspect_comfyui_images)
     mcp.tool()(review_comfyui_image)

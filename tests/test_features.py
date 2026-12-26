@@ -28,6 +28,13 @@ class FeaturesTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, folder)
         self.config = folder / "features.yaml"
 
+    def test_batch_dependencies(self):
+        name = "batch_generate_comfyui"
+        self.assertIn(name, registered())
+        for options in (dict(execution=False), dict(canvas_bridge=False),
+                        dict(batch_generation={"enabled": False}), dict(batch_generation={"canvas": False})):
+            self.assertNotIn(name, registered(**options))
+
     def test_quality_dependencies(self):
         quality = {"vision_review": True}
         optimize = {"enabled": True, "auto_regenerate": True}

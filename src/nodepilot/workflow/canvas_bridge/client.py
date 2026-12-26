@@ -30,7 +30,7 @@ def _command(**body):
                                      {"Content-Type": "application/json", "X-NodePilot": "1"})
     try:
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        with opener.open(request, timeout=12) as response:
+        with opener.open(request, timeout=125 if body["action"] == "queue" else 12) as response:
             result = json.load(response)
     except (OSError, ValueError) as exc:
         raise WorkflowError(f"桥接不可用，请检查本机扩展和可见的 ComfyUI 标签页: {exc}") from exc
@@ -82,11 +82,15 @@ def patch_comfyui_canvas(tab: str, base_hash: str, operations: list[Operation],
     return _write_canvas(result, doc, candidate, view)
 
 
-def _write_canvas(result, doc, candidate, view):
-    tab = result["tab"]
+def backup_canvas(doc):
     backup = (BACKUPS / (uuid4().hex + ".json")).resolve()
     _write_json_atomic(backup, doc.canvas, overwrite=False)
-    view.update(backup_path=str(backup), backup_id=backup.stem)
+    return dict(backup_path=str(backup), backup_id=backup.stem)
+
+
+def _write_canvas(result, doc, candidate, view):
+    tab = result["tab"]
+    view.update(backup_canvas(doc))
     try:
         reply = _command(action="apply", tab=tab, token=result["token"], canvas=candidate.canvas)
         canvas = reply["canvas"]

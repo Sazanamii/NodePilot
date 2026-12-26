@@ -23,6 +23,11 @@ class Optimization(_Settings):
     auto_regenerate: bool = False
 
 
+class BatchGeneration(_Settings):
+    enabled: bool = True
+    canvas: bool = True
+
+
 class Features(_Settings):
     inventory: bool = True
     workflow_planner: bool = True
@@ -30,6 +35,7 @@ class Features(_Settings):
     dependencies: bool = True
     canvas_bridge: bool = True
     lora_training: bool = True
+    batch_generation: BatchGeneration = Field(default_factory=BatchGeneration)
     execution: bool = True
     supervisor: bool = True
     image_quality: ImageQuality = Field(default_factory=ImageQuality)

@@ -22,6 +22,7 @@ function snapshot() {
 }
 
 let lastRead;
+let batching = false;
 
 function signature(canvas) {
     const nodes = canvas.nodes.map(n => [
@@ -55,6 +56,36 @@ function write(detail, before) {
     }
 }
 
+async function queue(detail, before) {
+    if (!Number.isSafeInteger(detail.count) || detail.count < 1 || app.processingQueue ||
+        typeof app.queuePrompt !== "function") throw Error("Invalid batch or queue busy");
+    let requestId;
+    let queued = null;
+    const started = ({detail: event}) => {
+        if (requestId === undefined && event?.batchCount === detail.count) requestId = event.requestId;
+    };
+    const finished = ({detail: event}) => {
+        if (requestId !== undefined && event?.requestId === requestId &&
+            Number.isSafeInteger(event.batchCount)) queued = event.batchCount;
+    };
+    batching = true;
+    try {
+        write(detail, before);
+        api.addEventListener("promptQueueing", started);
+        api.addEventListener("promptQueued", finished);
+        try {
+            await app.queuePrompt(0, detail.count);
+        } catch {
+            // A failed request may already have submitted some jobs. Never retry here.
+        }
+        return {queued, canvas: snapshot()};
+    } finally {
+        api.removeEventListener("promptQueueing", started);
+        api.removeEventListener("promptQueued", finished);
+        batching = false;
+    }
+}
+
 app.registerExtension({
     name: "NodePilot.Canvas",
     setup() {
@@ -62,11 +93,14 @@ app.registerExtension({
             if (document.hidden || (detail.tab && detail.tab !== tab)) return;
             let result;
             try {
+                if (batching) throw Error("Native batch submission in progress");
                 const canvas = snapshot();
                 if (detail.action === "read") {
                     const token = crypto.randomUUID();
                     lastRead = {token, time: Date.now(), graph: app.graph, raw: JSON.stringify(canvas)};
-                    result = {canvas, token};
+                    result = {canvas, token, nativeBatch: true};
+                } else if (detail.action === "queue") {
+                    result = await queue(detail, canvas);
                 } else if (detail.action === "apply") {
                     result = {canvas: write(detail, canvas)};
                 } else {

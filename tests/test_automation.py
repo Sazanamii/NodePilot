@@ -33,11 +33,14 @@ class AutomationTest(unittest.TestCase):
                     data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                     if self.headers.get("X-NodePilot") != "1":
                         return self.send_error(403)
+                    if data["action"] == "queue":
+                        queues.append(data)
+                        return self.respond(dict(tab="tab-test", queued=data["count"]))
                     if data["action"] == "apply":
                         if data["token"] != "snapshot":
                             return self.send_error(409)
                         live.update(data["canvas"])
-                    return self.respond(dict(tab="tab-test", canvas=live, token="snapshot"))
+                    return self.respond(dict(tab="tab-test", canvas=live, token="snapshot", nativeBatch=True))
                 if self.path != "/prompt":
                     return self.send_error(404)
                 prompts.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
@@ -245,6 +248,20 @@ class AutomationTest(unittest.TestCase):
             self.assertEqual(restored["status"], "applied")
             self.assertEqual(live, json.loads(snapshot.read_text(encoding="utf8")))
             self.assertEqual(restored["output_revision"], current["revision"])
+            queues = []
+            batch = {k: v for k, v in bridge.items() if k != "operations"}
+            batch.update(batch_count=50, batch_size=2, seed_mode="increment")
+            plan = call("batch_generate_comfyui", **batch)
+            self.assertEqual(plan["status"], "preview", plan)
+            self.assertEqual(plan["requested_images"], 100)
+            self.assertFalse(queues)
+            result = call("batch_generate_comfyui", execute=True, **batch)
+            self.addCleanup(Path(result["backup_path"]).unlink, missing_ok=True)
+            self.assertEqual(result["queued_rounds"], 50)
+            self.assertEqual([q["count"] for q in queues], [50])
+            widgets = {n["type"]: n["widgets_values"] for n in queues[0]["canvas"]["nodes"]}
+            self.assertEqual(widgets["EmptyLatentImage"][2], 2)
+            self.assertEqual(widgets["KSampler"][1], "increment")
             image = directory / "result.png"
             metadata = PngImagePlugin.PngInfo()
             metadata.add_text("workflow", "secret")

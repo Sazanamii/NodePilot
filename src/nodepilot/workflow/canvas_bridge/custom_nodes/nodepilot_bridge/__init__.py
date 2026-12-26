@@ -33,7 +33,10 @@ async def command(request):
     if request.headers.get("Origin"):
         raise web.HTTPForbidden()
     body = await request.json()
-    if body.get("action") == "apply":
+    queue = body.get("action") == "queue"
+    if queue and (type(body.get("count")) is not int or not 1 <= body["count"] < 2**53):
+        raise web.HTTPBadRequest()
+    if queue or body.get("action") == "apply":
         if not body.get("tab") or not body.get("token") or not isinstance(body.get("canvas"), dict):
             raise web.HTTPBadRequest()
     elif body.get("action") != "read":
@@ -43,7 +46,7 @@ async def command(request):
              if (peer := ws.get_extra_info("peername")) and local(peer[0])]
     if not peers:
         raise web.HTTPConflict(text="No local ComfyUI browser connected")
-    if body["action"] == "apply":
+    if queue or body["action"] == "apply":
         target = _targets.pop(body["token"], None)
         peers = [sid for sid in peers if target == (sid, body["tab"])]
         if not peers:
@@ -56,7 +59,7 @@ async def command(request):
             nonces.append(nonce)
             _pending[nonce] = (future, sid)
             await server.send_json("nodepilot.canvas", dict(body, nonce=nonce), sid)
-        data, sid = await asyncio.wait_for(future, 8)
+        data, sid = await asyncio.wait_for(future, 120 if queue else 8)
         if body["action"] == "read" and "token" in data:
             if len(_targets) >= 64:
                 _targets.pop(next(iter(_targets)))

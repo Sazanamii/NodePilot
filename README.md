@@ -446,3 +446,15 @@ nodepilot workflow-verify --workflow examples/sdxl-draft.json
 拿到 prompt_id 后可调用 `wait_comfyui_job`，默认等待 300 秒，可用 timeout_seconds 设置 1 至 3600 秒。命令行示例为 `nodepilot workflow-job --prompt-id <任务 UUID> --wait --timeout 300`，每条进度和最终结果各占一行 JSON。仅查询一次可继续使用 get_comfyui_job。
 
 工具通过 WebSocket 接收当前节点和采样步数，只处理匹配 prompt_id 的消息。MCP 客户端需提供 progressToken 才能收到中途通知。通知计数表示收到的进度条数，消息中的步数属于当前节点。最终结果以 ComfyUI 历史为准。若服务端将事件定向到其他客户端，或连接不可用，仍通过队列及历史轮询。超时返回 timeout 和 last_state，不取消、不重新提交，网络请求可能额外占用时间。自动优化的每轮历史也会保存最近收到的 progress。
+
+### 当前画布多轮生成
+
+更新 nodepilot_bridge 后重启 ComfyUI、刷新前端并重启 MCP。工具依赖 features.yaml 中的 execution、canvas_bridge、batch_generation.enabled 和 batch_generation.canvas。关闭任一项可隐藏批量生成工具。无需开启视觉审核。
+
+1. 保持目标页可见，用 get_comfyui_canvas 读取 tab 和 revision。
+2. 调用 batch_generate_comfyui，传入 tab、base_hash（使用 revision）、batch_count=50、batch_size=2 和 seed_mode=randomize。默认只预览，预计请求 100 张。每轮一张可设 batch_size=1。
+3. 核对预览后用相同参数加 execute=true。工具备份并修改当前画布，调用一次前端原生队列。入队期间请勿切换工作流或编辑参数。CLI 对应命令为 nodepilot canvas-batch，执行时加 --execute。
+
+支持单个 EmptyLatentImage 或 EmptySD3LatentImage，批量大小和标准采样器种子须由节点自身控件提供。所有 KSampler 和 KSamplerAdvanced 使用相同的种子控制模式。待填种子在执行时随机初始化，后续由前端按 randomize、increment、decrement 或 fixed 更新。固定种子可能命中缓存或产生重复结果。
+
+queued_rounds 表示前端确认入队的轮数。实际出图数以历史和保存节点为准。遇到 partial 或 unknown 先检查 ComfyUI 队列和历史，避免重复提交。恢复画布不会取消任务。

@@ -1,6 +1,6 @@
 from mcp.server.fastmcp import FastMCP
 
-from . import dependencies, editor, execution, inventory, planner, quality, supervisor, training
+from . import batch, dependencies, editor, execution, inventory, planner, quality, supervisor, training
 from .features import Features, load_features
 
 
@@ -21,5 +21,7 @@ def register_tools(mcp: FastMCP, settings: Features | None = None) -> None:
         training.register(mcp)
     if settings.execution:
         execution.register(mcp)
+        if settings.canvas_bridge and settings.batch_generation.enabled and settings.batch_generation.canvas:
+            batch.register(mcp)
     if settings.supervisor:
         supervisor.register(mcp)

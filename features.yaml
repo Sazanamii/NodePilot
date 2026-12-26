@@ -7,6 +7,9 @@ features:
   canvas_bridge: true
   lora_training: true
   execution: true
+  batch_generation:
+    enabled: true
+    canvas: true
   supervisor: true
 
   image_quality:

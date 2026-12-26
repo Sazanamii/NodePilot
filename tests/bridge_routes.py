@@ -38,5 +38,13 @@ async def main():
         assert (await client.post(url, headers=headers, json=body)).status == 409
         assert calls == [("first","read"), ("second","read"), ("second","apply")]
 
+        body.update(action="queue", count=0)
+        assert (await client.post(url, headers=headers, json=body)).status == 400
+        assert (await client.post(url, headers=headers, json={"action":"read"})).status == 200
+        body.update(count=50)
+        assert (await client.post(url, headers=headers, json=body)).status == 200
+        assert calls[-1] == ("second", "queue")
+        assert (await client.post(url, headers=headers, json=body)).status == 409
+
 
 asyncio.run(main())

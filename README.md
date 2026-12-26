@@ -324,3 +324,11 @@ MCP 调用 `plan_comfyui_workflow`，例如传入以下需求。将底模、LoRA
 - `ready` 表示候选草稿通过静态预检。核对 nodes 和 sampling 后，将 arguments 加上新文件 workflow_path 传给 compose_sdxl_workflow。省略 seed 会保留待填种子。规划过程不会写画布或提交生图任务。静态预检无法保证权重兼容性。
 
 命令行 `nodepilot workflow-plan` 接收结构化的 `--intent` JSON 与 `--checkpoint`，可通过 `--object-info` 指定本地节点定义。
+
+### 自动匹配本地素材
+
+调用 `plan_comfyui_workflow` 时设置 `auto_match=true`，或使用 CLI 的 `--auto-match`。默认关闭，已指定的文件名始终优先。外层 Agent 可以提供 `intent.asset_hints`，例如 `{"lora":"wencheng_v1"}`。使用 Sampling 时，模型从需求中提取明确提及的名称，本地候选清单不会随请求发送给模型。
+
+规划器从加载节点的可选项中筛选 SDXL 底模、LoRA 和 OpenPose 权重。默认环境下会复用本地快照，读取能定位到的 LoRA Safetensors 文件头。指定外部 object_info_path 时只依据该文件的节点选项和文件名判断，避免混用不同安装目录的元数据。文件名推断仅供初筛，不能保证模型运行兼容。
+
+检查 `asset_report.matches` 中的 selected、候选数量和前 8 个候选。名称相同或分数并列、架构未知、未找到匹配时需要进一步指定。姿态参考图要求文件名或不含扩展名的名称精确匹配，亦可直接提供 pose_image。自动选择结果只用于预检，核对后再调用搭建工具。

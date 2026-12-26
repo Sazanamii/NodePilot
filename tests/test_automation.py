@@ -131,6 +131,27 @@ class AutomationTest(unittest.TestCase):
             self.assertIsNone(plan["output_path"])
             self.assertEqual(call(planner, **request, intent=dict(subject="trees", scene="fog"))
                              ["missing_nodes"], ["StringConcatenate"])
+            custom = directory / "assets.json"
+            registry = json.loads(schema.read_text())
+            registry["CheckpointLoaderSimple"]["input"]["required"]["ckpt_name"] = [
+                "COMBO", {"options": ["flux.safetensors", "base_sdxl.safetensors"]}]
+            registry["LoraLoader"]["input"]["required"]["lora_name"] = [
+                ["sdxl_forest.safetensors", "sdxl_forest_v2.safetensors"]]
+            registry["ControlNetLoader"]["input"]["required"]["control_net_name"] = [
+                ["canny_sdxl.safetensors", "OpenPoseXL2.safetensors"]]
+            custom.write_text(json.dumps(registry))
+            auto = dict(goal="forest", auto_match=True, object_info_path=str(custom))
+            intent = dict(subject="trees", use_lora=True, use_pose=True)
+            assets = call(planner, **auto, intent=intent)
+            self.assertEqual(assets["missing_assets"], ["lora", "pose_image"])
+            intent["asset_hints"] = {"lora": "sdxl_forest", "pose_image": "pose.png"}
+            ready = call(planner, **auto, intent=intent)
+            self.assertEqual(ready["status"], "ready", ready)
+            self.assertEqual(ready["arguments"]["checkpoint"], "base_sdxl.safetensors")
+            self.assertEqual(ready["arguments"]["pose_model"], "OpenPoseXL2.safetensors")
+            self.assertEqual(ready["arguments"]["lora"], "sdxl_forest.safetensors")
+            manual = call(planner, **auto, intent=intent, lora="sdxl_forest_v2.safetensors")
+            self.assertEqual(manual["arguments"]["lora"], "sdxl_forest_v2.safetensors")
             generated = call(plan["tool"], **plan["arguments"], workflow_path=str(directory / "plan.json"))
             self.assertEqual(generated["roles"], plan["roles"])
             self.assertEqual(generated["pending_seeds"], plan["pending_seeds"])

@@ -14,10 +14,12 @@ async def plan_comfyui_workflow(
     ctx: Context, goal: str, intent: Intent | None = None, checkpoint: str | None = None,
     lora: str | None = None, pose_image: str | None = None, pose_model: str | None = None,
     user_params: dict[str, Any] | None = None, object_info_path: str | None = None,
+    auto_match: bool = False,
 ) -> dict[str, Any]:
     """Plan a new SDXL canvas without saving or submitting. Without intent, share goal
-    with MCP sampling. Otherwise use the caller's structured intent directly. On ready,
-    pass arguments plus a new workflow_path to compose_sdxl_workflow.
+    with MCP sampling. Otherwise use the caller's structured intent directly.
+    Enable auto_match to resolve missing assets from local loader options.
+    On ready, pass arguments plus a new workflow_path to compose_sdxl_workflow.
     """
     if intent is None:
         if not goal.strip() or len(goal) > 6000:
@@ -36,7 +38,8 @@ async def plan_comfyui_workflow(
                         "use_lora for a requested LoRA. detail is sharpening, brightness is a factor, "
                         "refine_scale > 1 adds latent refinement. background_top affects top 45%. "
                         "agent_params may contain steps, cfg, sampler_name, scheduler, denoise. "
-                        "Leave unspecified sampling at preset defaults. Report unsupported features "
+                        "In asset_hints include only asset name keywords explicitly stated in goal. "
+                        "Never invent names. Leave unspecified sampling at preset defaults. Report unsupported features "
                         "in unsupported, never substitute another method. No paths or seed. Schema: "
                         + json.dumps(Intent.model_json_schema())
                     ),
@@ -50,7 +53,7 @@ async def plan_comfyui_workflow(
         except (McpError, TimeoutError):
             return dict(status="sampling_failed")
     return plan_sdxl_workflow(intent, checkpoint, lora, pose_image, pose_model,
-                              user_params, object_info_path)
+                              user_params, object_info_path, auto_match)
 
 
 def register(mcp: FastMCP) -> None:

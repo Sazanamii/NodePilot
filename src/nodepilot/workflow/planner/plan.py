@@ -1,9 +1,10 @@
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..composition import compose_sdxl_workflow
 from ..errors import WorkflowError
+from .assets import match_assets
 
 
 class Intent(BaseModel):
@@ -23,6 +24,7 @@ class Intent(BaseModel):
     brightness: float = Field(default=1, ge=0, le=2)
     refine_scale: float = Field(default=1, ge=1, le=2)
     agent_params: dict[str, int | float | str] = Field(default_factory=dict)
+    asset_hints: dict[Literal["checkpoint", "lora", "pose_model", "pose_image"], str] = Field(default_factory=dict)
     unsupported: list[str] = Field(default_factory=list)
 
 
@@ -30,6 +32,7 @@ def plan_sdxl_workflow(
     intent: Intent, checkpoint: str | None = None, lora: str | None = None,
     pose_image: str | None = None, pose_model: str | None = None,
     user_params: dict[str, Any] | None = None, object_info_path: str | None = None,
+    auto_match: bool = False,
 ) -> dict[str, Any]:
     """Validate an agent's intent against the same graph used by composition."""
     assets = {"checkpoint": checkpoint}
@@ -37,11 +40,20 @@ def plan_sdxl_workflow(
         assets["lora"] = lora
     if intent.use_pose:
         assets.update(pose_image=pose_image, pose_model=pose_model)
+    result = dict(intent=intent.model_dump(), output_path=None)
+    if auto_match and not intent.unsupported and not all(assets.values()):
+        try:
+            report = match_assets(assets, intent.asset_hints, object_info_path)
+        except (WorkflowError, OSError) as exc:
+            return dict(result, status="blocked", reason=str(exc))
+        result["asset_report"] = report
+        for role, match in report["matches"].items():
+            assets[role] = match["selected"]
     missing = [name for name, value in assets.items() if not value or not value.strip()]
-    result = dict(intent=intent.model_dump(), missing_assets=missing, output_path=None)
+    result["missing_assets"] = missing
     if missing or intent.unsupported:
         return dict(result, status="needs_input", unsupported=intent.unsupported)
-    options = intent.model_dump(exclude={"use_lora", "use_pose", "unsupported"})
+    options = intent.model_dump(exclude={"use_lora", "use_pose", "unsupported", "asset_hints"})
     options.update(assets, user_params=user_params, object_info_path=object_info_path)
     try:
         preview = compose_sdxl_workflow(workflow_path="", preview=True, **options)

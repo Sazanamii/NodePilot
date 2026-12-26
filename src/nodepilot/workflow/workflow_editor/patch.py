@@ -7,7 +7,7 @@ from ..connections import apply_connection
 from ..errors import WorkflowError
 from .canvas import SEEDS, make_node, read_canvas, widget_values
 from .sync import set_seed, sync_canvas
-from .storage import _write_json_atomic
+from .storage import _write_json_atomic, new_workflow_path
 from .registry import NodeRegistry
 from .document import _is_link, WorkflowDocument
 from .validation import _error, validate_document
@@ -25,7 +25,7 @@ def apply_workflow_patch(
     draft: bool = False,
 ) -> dict[str, Any]:
     if create:
-        path = Path(workflow_path).expanduser().resolve()
+        path = new_workflow_path(workflow_path)
         if path.exists() or out_path is not None or base_hash is not None:
             raise WorkflowError("新建时指定不存在的 workflow_path，省略 out_path 和 base_hash")
         document = WorkflowDocument(path, {})

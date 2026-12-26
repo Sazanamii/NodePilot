@@ -458,3 +458,9 @@ nodepilot workflow-verify --workflow examples/sdxl-draft.json
 支持单个 EmptyLatentImage 或 EmptySD3LatentImage，批量大小和标准采样器种子须由节点自身控件提供。所有 KSampler 和 KSamplerAdvanced 使用相同的种子控制模式。待填种子在执行时随机初始化，后续由前端按 randomize、increment、decrement 或 fixed 更新。固定种子可能命中缓存或产生重复结果。
 
 queued_rounds 表示前端确认入队的轮数。实际出图数以历史和保存节点为准。遇到 partial 或 unknown 先检查 ComfyUI 队列和历史，避免重复提交。恢复画布不会取消任务。
+
+### 新建工作流的默认目录
+
+使用 compose_sdxl_workflow 或 create=true 新建时，workflow_path 只填文件名（如 portrait.json），NodePilot 会保存到 ComfyUI 根目录下的 user/default/workflows。命令行同样使用 --workflow portrait.json。后续编辑使用返回的完整 output_path。同名文件会被拒绝。
+
+自定义用户目录可通过 COMFYUI_WORKFLOWS_DIR 指定工作流文件夹。未设置时按 COMFYUI_ROOT 或自动发现的安装目录定位。显式指定目录的路径仍按原路径写入。

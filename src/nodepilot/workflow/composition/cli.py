@@ -42,7 +42,7 @@ def _run(args: argparse.Namespace) -> int:
 
 def register(subparsers: Any) -> None:
     parser = subparsers.add_parser("workflow-compose", help="按需组合 SDXL 工作流")
-    parser.add_argument("--workflow", required=True)
+    parser.add_argument("--workflow", required=True, help="JSON filename in ComfyUI workflows or explicit path")
     parser.add_argument("--part", action="append", type=Path, required=True)
     parser.add_argument("--seed", type=int)
     parser.add_argument("--object-info")

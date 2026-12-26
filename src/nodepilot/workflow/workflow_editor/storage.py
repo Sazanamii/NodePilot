@@ -7,6 +7,22 @@ from typing import Any
 from ..errors import WorkflowError
 
 
+def new_workflow_path(value: str | Path) -> Path:
+    """Resolve a bare JSON filename against the ComfyUI workflow library."""
+    path = Path(value).expanduser()
+    if path.name != str(value) or path.suffix.lower() != ".json":
+        return path.resolve()
+    directory = os.environ.get("COMFYUI_WORKFLOWS_DIR")
+    if directory:
+        return Path(directory).expanduser().resolve() / path
+    from ..comfyui_info.scan import find_comfyui_root
+
+    root, _ = find_comfyui_root()
+    if root is None:
+        raise WorkflowError("Set COMFYUI_ROOT or provide an explicit workflow output path")
+    return root / "user" / "default" / "workflows" / path
+
+
 def _read_json(path: Path) -> Any:
     try:
         with path.open(encoding="utf-8") as file:

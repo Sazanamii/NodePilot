@@ -57,6 +57,8 @@ def compose_sdxl_workflow(
 ) -> dict[str, Any]:
     """Build a new SDXL UI graph from a subject and optional independent effects.
 
+    Use a bare workflow_path such as portrait.json to save in ComfyUI's
+    default workflows folder. Only include a directory if explicitly requested.
     Pass scene, action and lighting as text. For pose guidance provide both a
     ComfyUI input image and a compatible OpenPose ControlNet filename. Detail
     controls sharpening. background_top confines extra conditioning to the upper

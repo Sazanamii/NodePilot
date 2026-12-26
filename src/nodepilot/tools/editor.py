@@ -75,6 +75,8 @@ def apply_comfyui_workflow_patch(
     draft: bool = False,
 ) -> dict[str, Any]:
     """Edit draggable ComfyUI 0.4 JSON. Use create=true for a new workflow_path.
+    For creation use a bare filename like portrait.json for ComfyUI's workflows
+    folder unless another directory was requested. Reuse output_path for edits.
     Use numeric string IDs and optional pos=[x,y]. draft=true allows incomplete
     wiring and pending seeds. Omit seed/noise_seed to defer. set_seeds with
     seed="random" or a safe integer fills pending controls with one fixed value;

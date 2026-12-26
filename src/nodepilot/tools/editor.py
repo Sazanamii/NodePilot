@@ -2,6 +2,7 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
+from ..workflow.canvas_bridge.history import list_comfyui_canvas_backups, restore_comfyui_canvas
 from ..workflow.canvas_bridge.client import patch_comfyui_canvas
 from ..workflow.canvas_bridge import get_comfyui_canvas
 from ..workflow.composition.insert import insert_comfyui_controlnet, insert_comfyui_lora
@@ -104,6 +105,8 @@ def register(mcp: FastMCP) -> None:
     mcp.tool()(get_comfyui_node_schema)
     mcp.tool()(get_comfyui_canvas)
     mcp.tool()(patch_comfyui_canvas)
+    mcp.tool()(list_comfyui_canvas_backups)
+    mcp.tool()(restore_comfyui_canvas)
     mcp.tool()(get_comfyui_workflow)
     mcp.tool()(validate_comfyui_workflow)
     mcp.tool()(apply_comfyui_workflow_patch)

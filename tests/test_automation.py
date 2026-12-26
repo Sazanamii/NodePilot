@@ -216,6 +216,18 @@ class AutomationTest(unittest.TestCase):
             selected = call("get_comfyui_canvas", tab=current["tab"], node_id=roles["sampler"])
             self.assertEqual(selected["nodes"][0]["parameters"]["steps"], 35)
             self.assertEqual(selected["revision"], applied["output_revision"])
+            backups = call("list_comfyui_canvas_backups")
+            self.assertIn(applied["backup_id"], [b["backup_id"] for b in backups["backups"]])
+            restore = dict(tab=current["tab"], base_hash=selected["revision"], backup_id=applied["backup_id"],
+                           object_info_path=str(schema))
+            plan = call("restore_comfyui_canvas", **restore)
+            self.assertEqual(plan["status"], "preview")
+            self.assertIn("steps", plan["diff"]["changed"][0]["fields"])
+            restored = call("restore_comfyui_canvas", **restore, apply=True, backup_revision=plan["backup_revision"])
+            self.addCleanup(Path(restored["backup_path"]).unlink, missing_ok=True)
+            self.assertEqual(restored["status"], "applied")
+            self.assertEqual(live, json.loads(snapshot.read_text(encoding="utf8")))
+            self.assertEqual(restored["output_revision"], current["revision"])
             image = directory / "result.png"
             metadata = PngImagePlugin.PngInfo()
             metadata.add_text("workflow", "secret")

@@ -387,3 +387,7 @@ MCP 工具 `optimize_comfyui_workflow` 面向已验证、已填种子的本地 U
 ### 提交前检查
 
 `validate_comfyui_workflow` 和 `workflow-validate` 的 valid 表示图结构和参数校验结果，can_submit 表示是否通过本地提交检查。blockers 列出已确认的无输出、禁用或旁路节点、训练节点等阻塞项。warnings 提示未通向输出的分支、重复权重加载和空潜空间低降噪等情况，不会自动删除节点。节点定义缺少 output_node 时跳过可达性推断并给出提示。提交工具会再次校验。
+
+### 查看和恢复画布历史
+
+`list_comfyui_canvas_backups` 按新到旧列出当前工作目录的自动备份，支持 limit 和 offset。先用 get_comfyui_canvas 获取 tab、revision 和 workflow_id。选择同一工作流的 backup_id，调用 `restore_comfyui_canvas`，以当前 revision 作为 base_hash。预览 diff 后，追加返回的 backup_revision 和 apply=true 再调用。恢复前自动备份当前画布，返回的 backup_id 可用于撤销本次恢复。恢复不会提交生成任务。不同工作流 ID、已过期版本或无法解析的节点会阻止写入。仅恢复可信的本地备份。

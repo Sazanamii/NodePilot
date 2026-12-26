@@ -18,6 +18,9 @@ from ..workflow_editor.registry import DEFAULT_COMFYUI_URL
 from ..workflow_editor.storage import _write_json_atomic
 
 
+BACKUPS = Path(".nodepilot", "canvas-backups")
+
+
 def _command(**body):
     url = os.environ.get("COMFYUI_URL", DEFAULT_COMFYUI_URL).rstrip("/")
     parsed = urlsplit(url)
@@ -51,6 +54,7 @@ def get_comfyui_canvas(node_id: str | None = None, tab: str | None = None,
     """
     result, doc = _read(tab)
     view = doc.summary(node_id)
+    view['workflow_id'] = doc.canvas.get('id')
     output = Path(out_path).expanduser().resolve() if out_path else None
     if output:
         _write_json_atomic(output, doc.canvas, overwrite=False)
@@ -75,9 +79,14 @@ def patch_comfyui_canvas(tab: str, base_hash: str, operations: list[Operation],
                 status="blocked" if errors else "preview")
     if not apply or errors:
         return view
-    backup = Path(".nodepilot", "canvas-backups", uuid4().hex + ".json").resolve()
+    return _write_canvas(result, doc, candidate, view)
+
+
+def _write_canvas(result, doc, candidate, view):
+    tab = result["tab"]
+    backup = (BACKUPS / (uuid4().hex + ".json")).resolve()
     _write_json_atomic(backup, doc.canvas, overwrite=False)
-    view.update(backup_path=str(backup))
+    view.update(backup_path=str(backup), backup_id=backup.stem)
     try:
         reply = _command(action="apply", tab=tab, token=result["token"], canvas=candidate.canvas)
         canvas = reply["canvas"]

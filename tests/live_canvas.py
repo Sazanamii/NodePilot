@@ -70,7 +70,19 @@ def exercise(process, tab, schema):
     assert node["connections"]["latent_image"] == ["1", 0]
     assert Path(edited["backup_path"]).is_file()
     assert final["revision"] == edited["output_revision"]
-    print("Live MCP canvas round trip passed")
+    restore = dict(base_hash=final["revision"], backup_id=edited["backup_id"], object_info_path=str(schema))
+    plan = call("restore_comfyui_canvas", **restore)["structuredContent"]
+    assert plan["status"] == "preview", plan
+    assert call("restore_comfyui_canvas", **restore, backup_revision="stale", apply=True).get("isError")
+    assert read()["revision"] == final["revision"]
+    restored = call("restore_comfyui_canvas", **restore, backup_revision=plan["backup_revision"],
+                    apply=True)["structuredContent"]
+    assert restored["status"] == "applied", restored
+    state = read(node_id="2")
+    assert state["pending_seeds"] == target["pending_seeds"]
+    assert state["nodes"] == target["nodes"]
+    assert Path(restored["backup_path"]).is_file()
+    print("Live MCP canvas edit and restore passed")
 
 
 def main():

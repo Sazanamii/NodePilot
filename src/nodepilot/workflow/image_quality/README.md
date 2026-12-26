@@ -28,3 +28,15 @@
 调用 MCP 工具 `inspect_comfyui_images`，传入 image_paths 以及可选的 min_width、min_height。命令行示例为 `nodepilot image-quality result.png --min-width 1024`。每次接收 1 至 16 张 PNG、JPEG 或 WebP 静态图，每张最多 64 MiB、3200 万像素。透明区域按白底合成。
 
 在长边至多 1024 像素的灰度缩略图上统计亮度、边缘响应、近黑和近白比例。亮度 0 至 5 或 250 至 255 占比达 35% 时提示复核。边缘响应均值低于 1 时提示细节较少。这些阈值是经验值，valid 仅表示未触发本地提醒。把结果交给 review_workflow_result 并指定 workflow 为 image_quality，可获得复核建议。
+
+## 视觉审查和反馈
+
+调用 `review_comfyui_image` 时传入 image_path、workflow_path、goal。请使用生成该图片的工作流版本。工具不会自动识别图片与画布是否对应。默认只返回本地指标、可调整参数和工作流版本。
+
+- 显式设置 `use_vision=true` 后，通过 MCP Sampling 发送去掉原始元数据、长边最多 1024 的 JPEG 预览、goal、本地指标和可调整参数。图片中可见的文字和人物仍会发送。宿主需要支持多模态请求。
+- 默认排除提示词。设置 `include_prompt=true` 可向模型提供 CLIPTextEncode 的直接文本并允许建议替换。请核对正负提示词角色。goal 始终包含在视觉请求中。
+- 宿主不支持 Sampling 时，可由外层 Agent 查看图片，再传回符合 feedback_schema 的 feedback 和预览的 base_hash。此路径不需要开启 use_vision。
+- keep 表示建议保留，review 表示信息不足或需要复核。adjust 只允许改指定采样参数、LoRA 强度、ControlNet 强度、锐化、亮度及明确开启的文本。建议步数限制为 1 至 100。Python 对修改后的整张图执行严格校验。
+- 只有 status 为 preview 时才返回可交给 `apply_comfyui_workflow_patch` 的 arguments。审查 changes 后单独调用该工具另存，再按需执行和比较。审查工具不会写文件、修改种子、增删节点或启动生成任务。
+
+当前支持批量本地检测和单图视觉审查。参考图对照、候选图审美排序和自动重跑暂未实现。

@@ -332,3 +332,7 @@ MCP 调用 `plan_comfyui_workflow`，例如传入以下需求。将底模、LoRA
 规划器从加载节点的可选项中筛选 SDXL 底模、LoRA 和 OpenPose 权重。默认环境下会复用本地快照，读取能定位到的 LoRA Safetensors 文件头。指定外部 object_info_path 时只依据该文件的节点选项和文件名判断，避免混用不同安装目录的元数据。文件名推断仅供初筛，不能保证模型运行兼容。
 
 检查 `asset_report.matches` 中的 selected、候选数量和前 8 个候选。名称相同或分数并列、架构未知、未找到匹配时需要进一步指定。姿态参考图要求文件名或不含扩展名的名称精确匹配，亦可直接提供 pose_image。自动选择结果只用于预检，核对后再调用搭建工具。
+
+### 图片质量审查
+
+使用 `inspect_comfyui_images` 批量检查本地成图。使用 `review_comfyui_image` 对照工作流预览参数修改建议。视觉模型需显式启用，默认不发送图片。详见[图片质量检测](src/nodepilot/workflow/image_quality/README.md)。

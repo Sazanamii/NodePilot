@@ -1,3 +1,6 @@
+import base64
+from io import BytesIO
+from PIL import Image, PngImagePlugin
 import subprocess
 import json
 import os
@@ -91,7 +94,16 @@ class AutomationTest(unittest.TestCase):
                     if response.get("method") == "sampling/createMessage":
                         data = response["params"]["messages"][0]["content"]["text"]
                         payload = json.loads(data)
-                        if payload["goal"] == "forest with LoRA":
+                        if payload["goal"] == "check details":
+                            content = response["params"]["messages"][1]["content"]
+                            self.assertEqual(content["mimeType"], "image/jpeg")
+                            raw = base64.b64decode(content["data"])
+                            self.assertNotIn(b"secret", raw)
+                            self.assertEqual(Image.open(BytesIO(raw)).size, (1024, 512))
+                            self.assertNotIn(roles["positive"], payload["controls"])
+                            choices = dict(verdict="adjust", findings=["test"], changes=[
+                                dict(node_id=roles["sampler"], field="steps", value=42, reason="test")])
+                        elif payload["goal"] == "forest with LoRA":
                             self.assertEqual(set(payload), {"goal"})
                             choices = dict(subject="forest", use_lora=True, agent_params={"steps": 30})
                         else:
@@ -174,6 +186,31 @@ class AutomationTest(unittest.TestCase):
                 source = roles["detail" if detail else "decode"]
                 self.assertTrue(any(str(link[1]) == source and str(link[3]) == roles["output"]
                                     for link in graph["links"]))
+            image = directory / "result.png"
+            metadata = PngImagePlugin.PngInfo()
+            metadata.add_text("workflow", "secret")
+            Image.new("RGB", (1200, 600), "gray").save(image, pnginfo=metadata)
+            local = call("inspect_comfyui_images", image_paths=[str(image)])
+            self.assertEqual(local["errors"][0]["code"], "solid_color")
+            review_tool = "review_comfyui_image"
+            args = dict(image_path=str(image), workflow_path=str(output), goal="check details",
+                        object_info_path=str(schema))
+            original = output.read_bytes()
+            local = call(review_tool, **args)
+            self.assertEqual(local["status"], "local")
+            preview = call(review_tool, **args, use_vision=True)
+            self.assertEqual(preview["status"], "preview", preview)
+            self.assertEqual(original, output.read_bytes())
+            tuned = call(preview["tool"], **preview["arguments"])
+            self.assertTrue(tuned["valid"], tuned)
+            self.assertEqual(tuned["changes"][0]["new_value"], 42)
+            self.assertEqual(original, output.read_bytes())
+            for field, value in [("seed", 9), ("steps", 500), ("filename_prefix", "test")]:
+                bad = dict(verdict="adjust", findings=[], changes=[
+                    dict(node_id=roles["sampler"], field=field, value=value, reason="test")])
+                rejected = call(review_tool, **args, feedback=bad, base_hash=local["revision"])
+                self.assertEqual(rejected["status"], "rejected")
+                self.assertNotIn("arguments", rejected)
             source = roles["checkpoint"]
             lora = "insert_comfyui_lora"
             base = dict(workflow_path=str(output), object_info_path=str(schema))

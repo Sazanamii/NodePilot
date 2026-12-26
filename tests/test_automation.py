@@ -32,7 +32,11 @@ class AutomationTest(unittest.TestCase):
                     data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                     if self.headers.get("X-NodePilot") != "1":
                         return self.send_error(403)
-                    return self.respond(dict(tab="tab-test", canvas=live))
+                    if data["action"] == "apply":
+                        if data["token"] != "snapshot":
+                            return self.send_error(409)
+                        live.update(data["canvas"])
+                    return self.respond(dict(tab="tab-test", canvas=live, token="snapshot"))
                 if self.path != "/prompt":
                     return self.send_error(404)
                 prompts.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
@@ -198,6 +202,20 @@ class AutomationTest(unittest.TestCase):
             self.assertEqual(json.loads(snapshot.read_text(encoding="utf8")), live)
             selected = call("get_comfyui_canvas", tab=current["tab"], node_id=roles["sampler"])
             self.assertEqual(selected["nodes"][0]["parameters"]["steps"], 40)
+            bridge = dict(tab=current["tab"], base_hash=current["revision"],
+                          object_info_path=str(schema), operations=[
+                              dict(op="set_parameters", node_id=roles["sampler"], values=dict(steps=35))])
+            preview = call("patch_comfyui_canvas", **bridge)
+            self.assertEqual(preview["status"], "preview", preview)
+            self.assertEqual(live, json.loads(snapshot.read_text(encoding="utf8")))
+            applied = call("patch_comfyui_canvas", apply=True, **bridge)
+            self.assertEqual(applied["status"], "applied", applied)
+            backup = Path(applied["backup_path"])
+            self.addCleanup(backup.unlink, missing_ok=True)
+            self.assertEqual(json.loads(backup.read_text(encoding="utf8")), json.loads(snapshot.read_text(encoding="utf8")))
+            selected = call("get_comfyui_canvas", tab=current["tab"], node_id=roles["sampler"])
+            self.assertEqual(selected["nodes"][0]["parameters"]["steps"], 35)
+            self.assertEqual(selected["revision"], applied["output_revision"])
             image = directory / "result.png"
             metadata = PngImagePlugin.PngInfo()
             metadata.add_text("workflow", "secret")

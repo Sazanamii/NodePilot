@@ -4,13 +4,14 @@ import { api } from "../../scripts/api.js";
 const tab = crypto.randomUUID();
 
 function snapshot() {
-    const canvas = structuredClone(app.graph.serialize());
+    const canvas = JSON.parse(JSON.stringify(app.graph.serialize()));
     if (canvas.version !== 0.4) throw Error("Expected ComfyUI UI 0.4");
     for (const node of canvas.nodes) {
         const live = app.graph.getNodeById(node.id);
-        const widgets = (live?.widgets ?? []).filter(w => w.options?.serialize !== false);
+        const widgets = (live?.widgets ?? []).filter(w => w.serialize !== false);
         const values = node.widgets_values;
         if (!Array.isArray(values) || !values.length) continue;
+        if (node.widgets_values_named && Object.keys(node.widgets_values_named).length === values.length) continue;
         if (widgets.length !== values.length || widgets.some(w => !w.name) ||
             new Set(widgets.map(w => w.name)).size !== widgets.length) {
             throw Error("Unsupported widget mapping on node " + node.id);
@@ -20,6 +21,40 @@ function snapshot() {
     return canvas;
 }
 
+let lastRead;
+
+function signature(canvas) {
+    const nodes = canvas.nodes.map(n => [
+        n.id, n.type, n.mode ?? 0, n.pos, n.widgets_values ?? [],
+        n.properties?.nodepilot_pending_seeds ?? []
+    ]).sort((a, b) => a[0] - b[0]);
+    const links = canvas.links.map(link => link.slice(1, 5)).sort();
+    return JSON.stringify([nodes, links]);
+}
+
+function write(detail, before) {
+    if (!lastRead || !detail.tab || detail.token !== lastRead.token ||
+        Date.now() - lastRead.time > 7000 || lastRead.graph !== app.graph || lastRead.raw !== JSON.stringify(before)) {
+        throw Error("Canvas changed. Read again before applying.");
+    }
+    lastRead = null;
+    const graph = app.graph;
+    const expected = signature(detail.canvas);
+    graph.beforeChange?.();
+    try {
+        if (graph.configure(structuredClone(detail.canvas))) throw Error("Missing node types");
+        const actual = snapshot();
+        if (signature(actual) !== expected) throw Error("Canvas round-trip mismatch");
+        return actual;
+    } catch (error) {
+        graph.configure(before);
+        throw error;
+    } finally {
+        graph.afterChange?.();
+        app.canvas?.setDirty(true, true);
+    }
+}
+
 app.registerExtension({
     name: "NodePilot.Canvas",
     setup() {
@@ -27,7 +62,16 @@ app.registerExtension({
             if (document.hidden || (detail.tab && detail.tab !== tab)) return;
             let result;
             try {
-                result = { canvas: snapshot() };
+                const canvas = snapshot();
+                if (detail.action === "read") {
+                    const token = crypto.randomUUID();
+                    lastRead = {token, time: Date.now(), graph: app.graph, raw: JSON.stringify(canvas)};
+                    result = {canvas, token};
+                } else if (detail.action === "apply") {
+                    result = {canvas: write(detail, canvas)};
+                } else {
+                    throw Error("Unknown bridge request");
+                }
             } catch (err) {
                 result = { error: String(err) };
             }

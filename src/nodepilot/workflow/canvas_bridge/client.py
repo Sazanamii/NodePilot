@@ -5,8 +5,13 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
+from uuid import uuid4
+
 
 from ..errors import WorkflowError
+from ..workflow_editor import NodeRegistry, Operation
+from ..workflow_editor.patch import prepare_patch
+from ..workflow_editor.validation import validate_document
 from ..workflow_editor.canvas import read_canvas
 from ..workflow_editor.document import WorkflowDocument
 from ..workflow_editor.registry import DEFAULT_COMFYUI_URL
@@ -34,7 +39,9 @@ def _command(**body):
 def _read(tab):
     result = _command(action="read", tab=tab)
     canvas = result["canvas"]
-    return result["tab"], WorkflowDocument(Path("live.json"), read_canvas(canvas), canvas)
+    if tab and result["tab"] != tab:
+        raise WorkflowError("Unexpected browser tab")
+    return result, WorkflowDocument(Path("live.json"), read_canvas(canvas), canvas)
 
 
 def get_comfyui_canvas(node_id: str | None = None, tab: str | None = None,
@@ -42,9 +49,41 @@ def get_comfyui_canvas(node_id: str | None = None, tab: str | None = None,
     """Read a visible local ComfyUI tab. Reuse returned tab for all followups.
     Optionally save an editable UI snapshot to a new file. Never queues a job.
     """
-    tab, doc = _read(tab)
+    result, doc = _read(tab)
     view = doc.summary(node_id)
     output = Path(out_path).expanduser().resolve() if out_path else None
     if output:
         _write_json_atomic(output, doc.canvas, overwrite=False)
-    return dict(view, workflow_path=str(output) if output else None, tab=tab)
+    return dict(view, workflow_path=str(output) if output else None, tab=result["tab"])
+
+
+def patch_comfyui_canvas(tab: str, base_hash: str, operations: list[Operation],
+                         apply: bool = False, draft: bool = False,
+                         object_info_path: str | None = None) -> dict[str, Any]:
+    """Preview a patch against a visible tab. With apply, back up the original locally,
+    recheck the live graph and update the unsaved canvas. Never queues or saves in the browser.
+    """
+    if not tab or not operations:
+        raise WorkflowError("请选择已读取的标签页并提供操作")
+    result, doc = _read(tab)
+    if base_hash != doc.revision:
+        raise WorkflowError("画布已变化，请重新读取")
+    registry = NodeRegistry.load(object_info_path, False)
+    candidate, changes, errors = prepare_patch(doc, operations, registry, draft)
+    view = dict(tab=tab, revision=doc.revision, changes=changes, errors=errors,
+                valid=not errors and not validate_document(candidate, registry),
+                status="blocked" if errors else "preview")
+    if not apply or errors:
+        return view
+    backup = Path(".nodepilot", "canvas-backups", uuid4().hex + ".json").resolve()
+    _write_json_atomic(backup, doc.canvas, overwrite=False)
+    view.update(backup_path=str(backup))
+    try:
+        reply = _command(action="apply", tab=tab, token=result["token"], canvas=candidate.canvas)
+        canvas = reply["canvas"]
+        actual = WorkflowDocument(doc.path, read_canvas(canvas), canvas)
+        if reply["tab"] != tab or actual.data != candidate.data:
+            raise WorkflowError("浏览器返回的参数或连线与候选画布不一致")
+    except (WorkflowError, KeyError, OSError) as exc:
+        return dict(view, status="verify_canvas", reason=str(exc))
+    return dict(view, status="applied", output_revision=actual.revision)

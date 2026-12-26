@@ -359,3 +359,18 @@ MCP 工具 `optimize_comfyui_workflow` 面向已验证、已填种子的本地 U
 - 每轮只提交一次。总上限为 1 至 5 轮，含初次出图。每轮归档 1 至 16 张 output 图片的 RGB PNG 副本，透明区域按白底合成。按本地提示数量选取最少的一张进入视觉审查，同分选第一张。多图工作流建议只用一个最终 SaveImage。
 - 第二轮起同时审查当前候选和历史最佳，只有新候选胜出且调整方案通过校验才继续。打平、退步、重复参数、模型不确定、反馈无效或达到上限时停止。每轮保留独立的 UI 画布，原始文件和种子不变。最佳结果由 history.json 中的 best 指向，尚无明确判断时可为空。
 - 查询进度可调用 `get_optimization_history(run_dir)` 或 `nodepilot optimization-history --run-dir runs/portrait-001`。历史可能含提示词、工作流、生成图片和本地路径，请妥善保管。timeout_seconds 是每轮排队和出图的轮询预算，单次网络请求可能额外耗时。超时或中断不会取消已排队的任务，也不会自动重提。可根据历史记录中的 prompt_id 查询任务状态。
+
+### 本地 ComfyUI 实时画布
+
+首次安装在 NodePilot 目录执行以下命令，替换为实际的 ComfyUI 根目录。安装命令只创建新的 custom_nodes/nodepilot_bridge 目录。已有同名扩展时会停止。
+
+```powershell
+.venv\Scripts\nodepilot.exe canvas --install-root "D:\software\comfyui\ComfyUI"
+```
+
+安装后重启 ComfyUI，刷新浏览器和 MCP 服务。使用 localhost 或 127.0.0.1 访问，默认服务地址为 http://127.0.0.1:8188，可通过 COMFYUI_URL 指定本机端口。桥接只适用于受信任的单用户本机环境，不要通过反向代理暴露。启用后本机其他进程也可能读取和修改画布。
+
+1. 保持目标页面可见。调用 `get_comfyui_canvas`，可选 node_id 查看指定节点参数，或指定 out_path 另存快照。多个窗口同时可见时会选取最先响应的页面，请核对返回的节点清单。后续调用沿用 tab 标识。CLI 也支持 `nodepilot canvas --out snapshot.json`。
+2. 调用 `patch_comfyui_canvas`，传入 tab、base_hash（读取结果的 revision）和 operations。支持工作流编辑器的参数、连线、增删节点和种子操作。默认仅预览，未完成草稿可显式设 draft=true。
+3. 核对后原样传参并增加 apply=true。Python 备份当前 UI 0.4 JSON 至工作目录的 .nodepilot/canvas-backups，再向读取时的浏览器连接发送一次性写回请求。页面重新检查当前画布，遇到版本变化会拒绝。加载异常或回读不一致时尝试恢复。
+4. applied 表示已更新浏览器内存，未触发出图或主动保存。遇到 verify_canvas 时先重新读取，必要时拖入 backup_path 恢复，避免直接重复操作。自定义控件、子图及特殊连线可能不兼容，建议先用普通工作流测试。

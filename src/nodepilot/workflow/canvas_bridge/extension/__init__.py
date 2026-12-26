@@ -11,6 +11,7 @@ from server import PromptServer
 NODE_CLASS_MAPPINGS = {}
 WEB_DIRECTORY = "./web"
 _pending = {}
+_targets = {}
 
 
 def local(address):
@@ -32,24 +33,40 @@ async def command(request):
     if request.headers.get("Origin"):
         raise web.HTTPForbidden()
     body = await request.json()
-    if body.get("action") != "read":
+    if body.get("action") == "apply":
+        if not body.get("tab") or not body.get("token") or not isinstance(body.get("canvas"), dict):
+            raise web.HTTPBadRequest()
+    elif body.get("action") != "read":
         raise web.HTTPBadRequest()
     server = PromptServer.instance
     peers = [sid for sid, ws in list(server.sockets.items())
              if (peer := ws.get_extra_info("peername")) and local(peer[0])]
     if not peers:
         raise web.HTTPConflict(text="No local ComfyUI browser connected")
-    nonce = secrets.token_hex(16)
+    if body["action"] == "apply":
+        target = _targets.pop(body["token"], None)
+        peers = [sid for sid in peers if target == (sid, body["tab"])]
+        if not peers:
+            raise web.HTTPConflict(text="Read the canvas again")
     future = asyncio.get_running_loop().create_future()
-    _pending[nonce] = future
+    nonces = []
     try:
         for sid in peers:
+            nonce = secrets.token_hex(16)
+            nonces.append(nonce)
+            _pending[nonce] = (future, sid)
             await server.send_json("nodepilot.canvas", dict(body, nonce=nonce), sid)
-        return web.json_response(await asyncio.wait_for(future, 8))
+        data, sid = await asyncio.wait_for(future, 8)
+        if body["action"] == "read" and "token" in data:
+            if len(_targets) >= 64:
+                _targets.pop(next(iter(_targets)))
+            _targets[data["token"]] = (sid, data["tab"])
+        return web.json_response(data)
     except asyncio.TimeoutError:
         raise web.HTTPGatewayTimeout(text="No visible ComfyUI tab with NodePilot enabled")
     finally:
-        _pending.pop(nonce, None)
+        for nonce in nonces:
+            _pending.pop(nonce, None)
 
 
 @PromptServer.instance.routes.post("/nodepilot/reply")
@@ -58,7 +75,7 @@ async def reply(request):
     if urlsplit(request.headers.get("Origin", "")).netloc != request.host:
         raise web.HTTPForbidden()
     body = await request.json()
-    future = _pending.get(body.pop("nonce", None))
+    future, sid = _pending.get(body.pop("nonce", None), (None, None))
     if future and not future.done():
-        future.set_result(body)
+        future.set_result((body, sid))
     return web.json_response({})

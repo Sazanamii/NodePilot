@@ -107,6 +107,12 @@ class AutomationTest(unittest.TestCase):
             ]:
                 failed = call(patch, **common, operations=[change])
                 self.assertIn(code, [e["code"] for e in failed["errors"]])
+                if code == "invalid_slot":
+                    review = call("review_workflow_result", workflow="workflow_editor", result=failed)
+                    self.assertEqual(review["findings"][0]["recovery"]["target"], "connection_agent")
+                    stopped = call("review_workflow_result", workflow="workflow_editor",
+                                   result=failed, retry_count=3)
+                    self.assertEqual(stopped["status"], "manual")
                 self.assertFalse((directory / "train.edited.json").exists())
             edited = call(patch, **common, base_hash=built["revision"], operations=[
                 dict(op="disconnect", node_id="4", field="model"), link,

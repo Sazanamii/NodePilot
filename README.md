@@ -191,7 +191,9 @@ report = collect_comfyui_info(root=r"E:\ComfyUI")
 src/nodepilot/
 ├─ main.py                 CLI 入口
 ├─ mcp_server.py           创建 FastMCP 实例并启动 stdio
+├─ supervisor/             跨工作流审查、错误分类和修复建议
 ├─ tools/                  MCP 工具的参数、说明与注册
+│  ├─ supervisor.py        审查结果并返回建议
 │  ├─ __init__.py          register_tools 汇总注册
 │  ├─ inventory.py         环境查询
 │  ├─ editor.py            节点和工作流编辑
@@ -201,6 +203,8 @@ src/nodepilot/
    ├─ __init__.py          WORKFLOWS 汇总 CLI 注册
    ├─ errors.py            编辑与执行共用的错误处理
    ├─ comfyui_info/        scan 扫描、snapshot 快照、query 查询
+   ├─ connections/         node_connections 接线、断线和 UI 连线同步
+   ├─ parameters/          node_parameters 设置节点参数、校验字段并保护已有连线
    ├─ workflow_editor/     registry 节点定义、document 图、validation 校验、
    │                       operations 操作类型、patch 修改、storage 文件读写
    ├─ lora_training/       templates 模板、jobs 任务、worker 后台进程

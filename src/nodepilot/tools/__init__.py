@@ -1,6 +1,6 @@
 from mcp.server.fastmcp import FastMCP
 
-from . import editor, execution, inventory, training
+from . import editor, execution, inventory, supervisor, training
 
 
 def register_tools(mcp: FastMCP) -> None:
@@ -8,3 +8,4 @@ def register_tools(mcp: FastMCP) -> None:
     editor.register(mcp)
     training.register(mcp)
     execution.register(mcp)
+    supervisor.register(mcp)

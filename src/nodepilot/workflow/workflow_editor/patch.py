@@ -3,19 +3,15 @@ import secrets
 from pathlib import Path
 from typing import Any
 
+from ..connections import apply_connection
 from ..errors import WorkflowError
+from ..parameters import set_node_parameters
 from .canvas import SEEDS, make_node, read_canvas, widget_values
 from .sync import set_seed, sync_canvas
 from .storage import _write_json_atomic
 from .registry import NodeRegistry
-from .document import _is_link, _compact_value, WorkflowDocument
-from .validation import (
-    _input_specs,
-    _error,
-    _validate_value,
-    validate_document,
-    _editable_spec,
-)
+from .document import _is_link, WorkflowDocument
+from .validation import _error, validate_document
 
 
 def apply_workflow_patch(
@@ -103,6 +99,18 @@ def apply_workflow_patch(
             candidate.data[node_id] = {"class_type": kind, "inputs": inputs}
             changes.append({"op": op, "node_id": node_id})
             continue
+        if op == "set_parameters":
+            updates, issues = set_node_parameters(candidate, registry, node_id, values)
+            changes.extend(updates)
+            errors.extend(issues)
+            continue
+        if op in ("connect", "disconnect"):
+            issue = apply_connection(candidate, operation)
+            if issue is None:
+                changes.append(dict(operation))
+            else:
+                errors.append(issue)
+            continue
         if node is None:
             errors.append(
                 _error(node_id, "node_id", "unknown_node", "工作流中不存在该节点")
@@ -113,90 +121,6 @@ def apply_workflow_patch(
             del candidate.data[node_id]
             changes.append({"op": op, "node_id": node_id})
             continue
-        if op in ("connect", "disconnect"):
-            field = operation.get("field")
-            if not isinstance(field, str) or not field:
-                errors.append(_error(node_id, "field", "invalid_field", "缺少输入名"))
-                continue
-            if op == "disconnect":
-                if not _is_link(node["inputs"].get(field)):
-                    errors.append(_error(node_id, field, "not_connected", "没有连接"))
-                    continue
-                del node["inputs"][field]
-                widgets = widget_values(candidate.nodes()[node_id])
-                if field in widgets:
-                    node["inputs"][field] = widgets[field]
-            else:
-                link = [operation.get("source_id"), operation.get("slot")]
-                if not _is_link(link) or not isinstance(link[0], str):
-                    errors.append(_error(node_id, field, "invalid_link", "连接格式错误"))
-                    continue
-                node["inputs"][field] = link
-            changes.append(dict(operation))
-            continue
-        if not isinstance(values, dict) or not values:
-            errors.append(
-                _error(node_id, "values", "invalid_values", "values 必须是非空对象")
-            )
-            continue
-        schema = registry.nodes.get(node["class_type"])
-        if schema is None:
-            errors.append(
-                _error(
-                    node_id,
-                    "class_type",
-                    "unknown_node",
-                    f"ComfyUI 中不存在节点类型: {node['class_type']}",
-                )
-            )
-            continue
-        specs = _input_specs(schema)
-        for field, value in values.items():
-            if field not in specs:
-                errors.append(
-                    _error(
-                        node_id,
-                        field,
-                        "unknown_input",
-                        "节点定义中不存在该输入或参数",
-                    )
-                )
-                continue
-            if _is_link(node["inputs"].get(field)) or _is_link(value):
-                errors.append(
-                    _error(
-                        node_id,
-                        field,
-                        "connection_overwrite",
-                        "set_parameters 不能覆盖连接",
-                    )
-                )
-                continue
-            if not _editable_spec(specs[field]):
-                errors.append(
-                    _error(
-                        node_id,
-                        field,
-                        "parameter_not_editable",
-                        "该输入不是可设置的普通参数",
-                    )
-                )
-                continue
-            value_errors = _validate_value(node_id, field, value, specs[field])
-            errors.extend(value_errors)
-            if not value_errors:
-                changes.append(
-                    {
-                        "node_id": node_id,
-                        "field": field,
-                        "old_value": _compact_value(node["inputs"].get(field)),
-                        "new_value": _compact_value(value),
-                    }
-                )
-                node["inputs"][field] = value
-                if field in SEEDS:
-                    set_seed(candidate.nodes()[node_id], field, value)
-
     errors.extend(validate_document(candidate, registry, draft))
     if errors:
         return {

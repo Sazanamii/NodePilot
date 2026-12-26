@@ -410,3 +410,7 @@ nodepilot workflow-verify --workflow examples/sdxl-draft.json
 - 默认复用环境快照和节点缓存。插件更新后传 refresh=true，重新扫描目录和获取运行中的 ComfyUI 节点定义。使用外部 object_info_path 时仅凭此文件无法定位安装目录，需要同时传 root 才会读取该机器的文件和版本。
 - 核对结果 match 表示已记录项目一致。changed 表示发现变化。incomplete 表示没有发现变化但存在无法核实的内容。动态连接、额外模型目录、未扫描到的插件版本和未计算的权重摘要都可能产生 unknown。
 - 文件检查覆盖内置的常用底模、LoRA、ControlNet、VAE、UNET、CLIP、放大模型加载器和 LoadImage。第三方节点的自定义资源、插件源码及驱动环境不在检查范围内。画布移动节点也会改变 revision。清单用于检查复现条件，不会安装依赖或保证出图完全一致。
+
+**可选的严格提交检查**
+
+为已填种子的工作流创建带 hash_files=true 的清单，在 submit_comfyui_workflow 中传入 lock_path，或使用 `nodepilot workflow-submit --workflow ready.json --lock ready.lock.json`。提交前会重新扫描本地环境、刷新节点定义并核验依赖。若显式提供 object_info_path 则采用该文件，同时需要用 root 指定本地安装目录。发现变化或未核实项时不提交，并返回 dependencies 供 Agent 排查。快速清单未计算文件摘要，存在权重或输入图时无法通过严格检查。省略 lock_path 保留原有的提交方式。自动迭代工具不会隐式启用严格检查。

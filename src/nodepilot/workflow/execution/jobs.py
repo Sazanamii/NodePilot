@@ -1,6 +1,7 @@
 from typing import Any
 from uuid import UUID
 
+from ..dependencies.lock import check_lock
 from ..workflow_editor.health import graph_health
 from ..workflow_editor.validation import validate_document
 from ..workflow_editor import WorkflowDocument, NodeRegistry
@@ -10,18 +11,30 @@ from .diagnostics import execution_errors, submission_errors
 
 
 def submit_workflow(workflow_path: str, base_hash: str | None = None,
-                    object_info_path: str | None = None) -> dict[str, Any]:
+                    object_info_path: str | None = None, lock_path: str | None = None,
+                    root: str | None = None) -> dict[str, Any]:
     """Validate and enqueue a trusted UI workflow once. May run GPU computations
     or write outputs. Pass base_hash to submit only the reviewed revision.
+    Optional lock_path requires a full dependency match, including asset hashes.
+    Uses a refreshed schema unless object_info_path is supplied. Set root for local files.
     """
     doc = WorkflowDocument.load(workflow_path)
     if base_hash is not None and doc.revision != base_hash:
         raise WorkflowError("工作流版本已变化")
-    registry = NodeRegistry.load(object_info_path)
+    registry = NodeRegistry.load(object_info_path, refresh=lock_path is not None)
     health = graph_health(doc, registry)
     errors = validate_document(doc, registry) + health["blockers"]
     if errors:
         return dict(submitted=False, errors=errors, revision=doc.revision, warnings=health["warnings"])
+    if lock_path is not None:
+        report = check_lock(doc, registry, lock_path, root, bool(object_info_path), refresh=True)
+        if report["status"] != "match":
+            code = "dependencies_" + report["status"]
+            return dict(submitted=False, revision=doc.revision, dependencies=report,
+                        errors=[dict(code=code, message="Dependency verification did not pass")],
+                        warnings=health["warnings"])
+        if WorkflowDocument.load(workflow_path).revision != doc.revision:
+            raise WorkflowError("Workflow changed during dependency verification")
     result = _request("/prompt", {"prompt": doc.data, "extra_data": {
         "extra_pnginfo": {"workflow": doc.canvas}
     }})

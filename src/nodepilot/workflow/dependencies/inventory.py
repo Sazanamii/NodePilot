@@ -71,7 +71,15 @@ def inventory(doc, registry, root, external, digest, refresh):
     env = {}
     if root or not external:
         try:
-            env = query_comfyui_info(root=root, cached=not refresh, detail="compact")
+            if refresh and not root:
+                # A configured installation may be outside the scanner's default locations.
+                previous = query_comfyui_info(cached=True, detail="compact")
+                if previous.get("snapshot_state") == "refreshed":
+                    env = previous
+                else:
+                    root = previous.get("comfyui_root")
+            if not env:
+                env = query_comfyui_info(root=root, cached=not refresh, detail="compact")
         except ComfyUIInfoError as exc:
             raise WorkflowError(str(exc)) from exc
     folder = Path(env["comfyui_root"]) if env.get("comfyui_root") else None

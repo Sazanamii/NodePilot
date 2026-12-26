@@ -3,7 +3,7 @@ from .context import Issue, Workflow
 
 def classify(workflow: Workflow, issue: Issue) -> str:
     """优先识别业务错误码，避免把提交前的校验错误归为运行故障。"""
-    if issue.code in {"missing_model", "missing_file"}:
+    if issue.code in {"missing_model", "missing_file", "dependencies_changed", "dependencies_incomplete"}:
         return "comfyui_info"
     if issue.code in {"out_of_memory", "interrupted"}:
         return issue.code

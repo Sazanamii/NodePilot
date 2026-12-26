@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
+from nodepilot.workflow.execution import submit_workflow
 from nodepilot.workflow.dependencies import lock_comfyui_dependencies, verify_comfyui_dependencies
 from nodepilot.workflow.workflow_editor import WorkflowError, apply_workflow_patch
 
@@ -71,3 +72,36 @@ class DependencyTest(unittest.TestCase):
         self.query.assert_not_called()
         self.assertEqual(report["snapshot_state"], "external_schema")
         self.assertTrue(report["unknown"])
+
+    @patch("nodepilot.workflow.execution.jobs._request")
+    def test_guard_only_submits_a_full_match(self, request):
+        request.return_value = {"prompt_id": "accepted"}
+        lock = lock_comfyui_dependencies(**self.args, hash_files=True)
+        args = dict(self.args, lock_path=lock["lock_path"])
+        self.weight.write_bytes(b"new")
+        result = submit_workflow(**args)
+        self.assertFalse(result["submitted"])
+        self.assertEqual(result["errors"][0]["code"], "dependencies_changed")
+        self.assertFalse(self.query.call_args.kwargs["cached"])
+        request.assert_not_called()
+        self.weight.write_bytes(b"old")
+        self.assertTrue(submit_workflow(**args)["submitted"])
+        request.assert_called_once()
+
+    @patch("nodepilot.workflow.execution.jobs._request")
+    def test_guard_rejects_incomplete_and_bad_lock(self, request):
+        lock = lock_comfyui_dependencies(**self.args)
+        result = submit_workflow(**self.args, lock_path=lock["lock_path"])
+        self.assertEqual(result["errors"][0]["code"], "dependencies_incomplete")
+        Path(lock["lock_path"]).write_text("{}")
+        with self.assertRaises(WorkflowError):
+            submit_workflow(**self.args, lock_path=lock["lock_path"])
+        request.assert_not_called()
+
+    def test_refresh_preserves_nonstandard_installation(self):
+        from nodepilot.workflow.dependencies.inventory import inventory
+        from nodepilot.workflow.workflow_editor import NodeRegistry, WorkflowDocument
+
+        inventory(WorkflowDocument.load(self.path), NodeRegistry.load(self.schema),
+                  None, False, False, True)
+        self.query.assert_called_with(root=str(self.root), cached=False, detail="compact")

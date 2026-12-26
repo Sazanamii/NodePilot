@@ -8,7 +8,7 @@ from .jobs import submit_workflow, get_job
 
 def _run(args: argparse.Namespace) -> int:
     result = (get_job(args.prompt_id) if args.feature == "workflow-job"
-              else submit_workflow(args.workflow, args.base_hash, args.object_info))
+              else submit_workflow(args.workflow, args.base_hash, args.object_info, args.lock, args.root))
     print(json.dumps(result, ensure_ascii=False))
     return int(result.get("submitted") is False or result.get("state") in {"error", "failed", "interrupted"})
 
@@ -18,6 +18,8 @@ def register(subparsers: Any) -> None:
     submit.add_argument("--workflow", required=True)
     submit.add_argument("--base-hash")
     submit.add_argument("--object-info")
+    submit.add_argument("--lock")
+    submit.add_argument("--root")
     job = subparsers.add_parser("workflow-job", help="查询 ComfyUI 任务")
     job.add_argument("--prompt-id", required=True)
     for parser in (submit, job):

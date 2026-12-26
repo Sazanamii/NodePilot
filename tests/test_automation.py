@@ -399,6 +399,11 @@ class AutomationTest(unittest.TestCase):
             definitions["Sampler"]["output_node"] = True
             strict_schema.write_text(json.dumps(definitions))
             self.assertEqual(call("validate_comfyui_workflow", **strict)["output_nodes"], ["4"])
+            guard = call("lock_comfyui_dependencies", **common)
+            refused = call("submit_comfyui_workflow", **common, lock_path=guard["lock_path"])
+            self.assertFalse(refused["submitted"])
+            self.assertEqual(refused["dependencies"]["status"], "incomplete")
+            self.assertFalse(prompts)
             submitted = call("submit_comfyui_workflow", **common, base_hash=edited["revision"])
             self.assertEqual(submitted["prompt_id"], job)
             self.assertEqual(prompts[0]["extra_data"]["extra_pnginfo"]["workflow"],

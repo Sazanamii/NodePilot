@@ -39,3 +39,13 @@ nodepilot workflow-repair --workflow draft.json --apply --base-hash $preview.rev
 只补唯一且安全的连线和标记为待填的种子。显式设置的 0 保留。默认随机种子在保存时重新抽取。严格校验通过后另存为 `draft.repaired.json`，已有同名文件时可用 `--out` 更换路径。原文件保持不变。
 
 `initial_errors` 和 `gaps` 描述原图，`errors` 描述本轮校验问题。仅 `status=saved` 表示已写入。遇到歧义会丢弃整批修改，调用方可根据 `review.findings` 选择 Agent，并结合原图和 `operations` 重新制定完整方案。每次申请修复最多尝试一轮，MCP 调用方可传回 `review.retry_count`，达到 3 次后停止自动修复。不会自动调用模型或提交生成任务。
+
+### Agent 辅助补线
+
+调用 `plan_comfyui_repair(workflow_path, object_info_path=...)` 进行只读预览。仅当规则无法确定连线且存在类型完全匹配的候选时，才通过 MCP Sampling 向宿主请求选择。会发送候选节点标题、类型、端口和 ID。只有设置 `include_prompt=true` 时才附带每个候选 CLIPTextEncode 的前 300 个字符。标题本身可能包含敏感信息。
+
+- `decision=proposed` 表示候选图已通过静态校验。核对语义后调用 `repair_comfyui_workflow`，沿用工作流和节点定义路径，传入 `choices=plan.choices`、`base_hash=plan.revision` 和 `apply=true`。保存时会重新检查候选来源和整张图。
+- `client_required` 表示宿主不支持 Sampling，外层 Agent 可从 `options` 选取原样的 `choice` 对象组成数组，先用 `apply=false` 检查。
+- `skipped` 表示无需或无法请求模型。`abstained`、`incomplete`、`rejected`、`sampling_failed`、`context_too_large` 需要检查候选或补充信息。预览不会保存或提交任务。
+
+静态校验只确认结构和参数合法，无法判断正负提示词的语义是否正确。模型不能借此接口删除节点、替换已有连线或改写参数。

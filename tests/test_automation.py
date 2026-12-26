@@ -80,10 +80,22 @@ class AutomationTest(unittest.TestCase):
                 process.stdin.flush()
                 if not notify:
                     response = json.loads(process.stdout.readline())
+                    if response.get("method") == "sampling/createMessage":
+                        data = response["params"]["messages"][0]["content"]["text"]
+                        options = json.loads(data)
+                        self.assertTrue(all("text" not in item for item in options))
+                        choices = [item["choice"] for item in options
+                                   if item["choice"]["source_id"] == roles["positive"]]
+                        reply = dict(role="assistant", model="test",
+                                     content=dict(type="text", text=json.dumps(choices)))
+                        process.stdin.write(json.dumps(dict(jsonrpc="2.0", id=response["id"],
+                                                            result=reply)) + "\n")
+                        process.stdin.flush()
+                        response = json.loads(process.stdout.readline())
                     self.assertIn("result", response)
                     return response["result"]
 
-            rpc("initialize", dict(protocolVersion="2025-06-18", capabilities={},
+            rpc("initialize", dict(protocolVersion="2025-06-18", capabilities=dict(sampling={}),
                                    clientInfo=dict(name="test", version="1")))
             rpc("notifications/initialized", {}, True)
 
@@ -111,6 +123,17 @@ class AutomationTest(unittest.TestCase):
                 source = roles["detail" if detail else "decode"]
                 self.assertTrue(any(str(link[1]) == source and str(link[3]) == roles["output"]
                                     for link in graph["links"]))
+            ambiguous = directory / "ambiguous.json"
+            call("apply_comfyui_workflow_patch", workflow_path=str(output), draft=True,
+                 object_info_path=str(schema), out_path=str(ambiguous),
+                 operations=[dict(op="disconnect", node_id=roles["sampler"], field="positive")])
+            params = dict(workflow_path=str(ambiguous), object_info_path=str(schema))
+            plan = call("plan_comfyui_repair", **params)
+            self.assertEqual(plan["decision"], "proposed", plan)
+            self.assertIsNone(plan["output_path"])
+            fixed = call("repair_comfyui_workflow", **params, apply=True,
+                         choices=plan["choices"], base_hash=plan["revision"])
+            self.assertEqual(fixed["status"], "saved")
             built = call("apply_comfyui_workflow_patch", **common, create=True, operations=[
                 dict(op="add_node", node_id="1", class_type="Loader", inputs={}),
                 dict(op="add_node", node_id="4", class_type="Sampler",

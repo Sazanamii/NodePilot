@@ -8,6 +8,7 @@ from ..workflow.workflow_editor.patch import prepare_patch
 from ..workflow.workflow_editor.registry import NodeRegistry
 from ..workflow.workflow_editor.storage import _write_json_atomic
 from ..workflow.workflow_editor.validation import validate_document
+from .decisions import select_connections
 from .recovery import MAX_RETRIES
 from .reviewer import review_workflow_result
 
@@ -16,10 +17,11 @@ def repair_workflow(
     workflow_path: str, apply: bool = False, seed: int | Literal["random"] = "random",
     base_hash: str | None = None, out_path: str | None = None,
     object_info_path: str | None = None, refresh_schema: bool = False,
-    retry_count: int = 0,
+    retry_count: int = 0, choices: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Preview safe connections and pending seeds. Apply saves a new UI file only
     after strict validation. Pass the preview revision as base_hash on apply.
+    For ambiguous inputs pass choices from plan_comfyui_repair with base_hash.
     Random seeds are sampled again on apply. No generation jobs are submitted.
     """
     if type(retry_count) is not int or retry_count < 0:
@@ -35,9 +37,15 @@ def repair_workflow(
     changes = []
     output = None
     candidate = doc
-    if initial and all(e["code"] in {"missing_input", "pending_seed"} for e in initial):
+    if choices and not base_hash:
+        raise WorkflowError("Connection choices require base_hash")
+    repairable = bool(initial) and all(e["code"] in {"missing_input", "pending_seed"} for e in initial)
+    if repairable:
         gaps = plan_connections(doc, registry)
-        operations = [gap["operation"] for gap in gaps if "operation" in gap]
+    if choices:
+        operations = select_connections(gaps, choices)
+    if repairable:
+        operations += [gap["operation"] for gap in gaps if "operation" in gap]
         if doc.pending():
             operations.append(dict(op="set_seeds", scope="pending", seed=seed))
         if operations and retry_count < MAX_RETRIES:

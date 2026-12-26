@@ -42,6 +42,37 @@ class ConnectionTest(unittest.TestCase):
     def check(self, **kwargs):
         return auto_connect_workflow(str(self.path), object_info_path=str(self.info), **kwargs)
 
+    def test_agent_repair_fallback_and_rejection(self):
+        import asyncio
+        from unittest.mock import AsyncMock, Mock
+        from mcp import types
+        from nodepilot.tools.supervisor import plan_comfyui_repair
+
+        self.create("Loader", "Prompt", "Prompt", "Sampler")
+        ctx = Mock()
+        ctx.session.create_message = AsyncMock()
+        ctx.session.check_client_capability.return_value = False
+
+        def plan():
+            return asyncio.run(plan_comfyui_repair(ctx, str(self.path), str(self.info)))
+
+        fallback = plan()
+        self.assertEqual(fallback["decision"], "client_required")
+        ctx.session.create_message.assert_not_awaited()
+        ctx.session.check_client_capability.return_value = True
+        choice = fallback["options"][0]["choice"]
+        for content, expected in [
+            ("[]", "abstained"), ("invalid", "rejected"),
+            (json.dumps([dict(choice, slot=99)]), "rejected"),
+            (json.dumps([choice, choice]), "rejected"),
+            (json.dumps([dict(choice, op="remove_node")]), "rejected"),
+        ]:
+            ctx.session.create_message.return_value = Mock(
+                content=types.TextContent(type="text", text=content))
+            result = plan()
+            self.assertEqual(result["decision"], expected)
+            self.assertIsNone(result["output_path"])
+
     def test_supervisor_discards_partial_repair(self):
         from nodepilot.supervisor.repair import repair_workflow
 

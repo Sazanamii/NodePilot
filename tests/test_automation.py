@@ -51,6 +51,8 @@ class AutomationTest(unittest.TestCase):
         schema.write_text(json.dumps({
             "Loader": node(["MODEL", "CLIP"]),
             "Sampler": node(["IMAGE"], model="MODEL", steps=["INT", {"min": 1}]),
+            "LoraLoader": node(["MODEL", "CLIP"], model="MODEL", clip="CLIP",
+                               lora_name=[["style.safetensors"]], strength_model="FLOAT", strength_clip="FLOAT"),
             "CheckpointLoaderSimple": node(["MODEL", "CLIP", "VAE"], ckpt_name="STRING"),
             "CLIPTextEncode": node(["CONDITIONING"], clip="CLIP", text="STRING"),
             "EmptyLatentImage": node(["LATENT"], width="INT", height="INT", batch_size="INT"),
@@ -127,6 +129,25 @@ class AutomationTest(unittest.TestCase):
                 source = roles["detail" if detail else "decode"]
                 self.assertTrue(any(str(link[1]) == source and str(link[3]) == roles["output"]
                                     for link in graph["links"]))
+            source = roles["checkpoint"]
+            lora = "insert_comfyui_lora"
+            base = dict(workflow_path=str(output), object_info_path=str(schema))
+            original = output.read_bytes()
+            preview = call(lora, **base, source_id=source, lora_name="missing")
+            self.assertEqual(preview["status"], "blocked")
+            options = dict(**base, source_id=source, lora_name="style.safetensors", strength_model=0.65)
+            preview = call(lora, **options)
+            self.assertEqual(preview["status"], "preview")
+            self.assertEqual(len(preview["operations"]), 4)
+            saved = call(lora, **options, apply=True, base_hash=preview["revision"])
+            self.assertTrue(saved["valid"], saved)
+            enhanced = json.loads(Path(saved["output_path"]).read_text(encoding="utf8"))
+            loader = next(n for n in enhanced["nodes"] if n["type"] == "LoraLoader")
+            self.assertEqual(loader["widgets_values_named"]["strength_model"], 0.65)
+            self.assertEqual(sorted(e[2] for e in enhanced["links"] if e[1] == loader["id"]), [0, 1, 1])
+            self.assertTrue(any(str(e[1]) == source and e[2] == 2 and str(e[3]) == roles["decode"]
+                                for e in enhanced["links"]))
+            self.assertEqual(output.read_bytes(), original)
             ambiguous = directory / "ambiguous.json"
             call("apply_comfyui_workflow_patch", workflow_path=str(output), draft=True,
                  object_info_path=str(schema), out_path=str(ambiguous),

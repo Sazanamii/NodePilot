@@ -2,6 +2,7 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
+from ..workflow.composition.insert import insert_comfyui_lora
 from ..workflow.composition import compose_sdxl_workflow
 from ..workflow.connections import auto_connect_workflow
 
@@ -95,6 +96,7 @@ def apply_comfyui_workflow_patch(
 def register(mcp: FastMCP) -> None:
     mcp.tool(name="auto_connect_comfyui_workflow")(auto_connect_workflow)
     mcp.tool()(compose_sdxl_workflow)
+    mcp.tool()(insert_comfyui_lora)
     mcp.tool()(search_comfyui_nodes)
     mcp.tool()(get_comfyui_node_schema)
     mcp.tool()(get_comfyui_workflow)

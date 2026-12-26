@@ -290,3 +290,7 @@ nodepilot workflow-repair --workflow draft.json --apply --base-hash $preview.rev
 `initial_errors` 和 `gaps` 描述原图，`errors` 描述本轮校验问题。仅 `status=saved` 表示已写入。遇到歧义会丢弃整批修改，调用方可根据 `review.findings` 选择 Agent，并结合原图和 `operations` 重新制定完整方案。每次申请修复最多尝试一轮，MCP 调用方可传回 `review.retry_count`，达到 3 次后停止自动修复。不会自动调用模型或提交生成任务。
 遇到同类型的多个候选时，可用 MCP 工具 `plan_comfyui_repair` 请求宿主模型辅助选线。详见 [Agent 辅助补线](src/nodepilot/supervisor/README.md#agent-辅助补线)。
 采样参数报错时，同一工具可根据 `goal`、项目预设和节点定义选择修复值。详见 [Agent 辅助采样参数修复](src/nodepilot/supervisor/README.md#agent-辅助采样参数修复)。
+
+### 向现有画布插入 LoRA
+
+MCP 工具 `insert_comfyui_lora` 接收 `workflow_path`、`source_id` 和 `lora_name`，可分别设置 `strength_model`、`strength_clip`。来源选择 CheckpointLoaderSimple 或 LoraLoader。全部直接使用该来源 MODEL 和 CLIP 的分支都会改接，VAE 保持原连接。先核对预览的 operations，再原样传入参数并追加 `apply=true`、`base_hash=预览返回的 revision`，默认另存为 `*.lora.json`。可用 `out_path` 指定新路径。仅剩待填种子时允许保存草稿，执行前需要补种子。节点定义可检查枚举值，不能保证权重与底模兼容。

@@ -32,7 +32,7 @@ def decision_data(result, include_prompt):
     if doc.revision != result["revision"]:
         raise WorkflowError("Workflow changed during planning")
     nodes = doc.nodes()
-    options = list(result['parameter_options'])
+    options = result["parameter_options"] + result["node_options"]
     for gap in result["gaps"]:
         if gap["reason"] not in {"check_role", "multiple_candidates"}:
             continue

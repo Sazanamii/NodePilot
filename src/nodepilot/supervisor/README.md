@@ -57,3 +57,7 @@ nodepilot workflow-repair --workflow draft.json --apply --base-hash $preview.rev
 可传入 `goal="二次细化，优先使用 refine 预设"`。调用 Sampling 时宿主模型会收到 goal 和候选参数信息，请勿在 goal 中填写敏感内容。Python 将项目预设、节点默认值以及本地采样器和调度器列表按 Schema 过滤。返回的 `parameter_options` 中，`sources` 标明每个候选值的来源。
 
 例如本地 steps 上限为 24 时，standard 的 25 会被排除。若候选中存在 24，模型可返回 `{"node_id":"3","field":"steps","value":24}`。与连线选择一起传入 `repair_comfyui_workflow` 的 choices，带上预览的 base_hash。未解决的错误会阻止整批保存。没有合法候选时需要手动处理。此功能不评价画质，也不会调整已经合法的参数。
+
+### Agent 补建解码节点
+
+当必填 IMAGE 端口没有可用来源、本地支持 VAEDecode 且已有可用的采样器 LATENT 和 VAE 输出时，`node_options` 会提供 `add_decode` 候选。模型只能选取已有的来源组合。Python 分配节点 ID 和画布位置，连接采样结果、VAE 与目标端口，整图验证后另存。模型无法指定任意节点类型或直接执行 Patch。

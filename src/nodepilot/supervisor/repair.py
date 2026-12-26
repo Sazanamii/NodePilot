@@ -11,6 +11,7 @@ from ..workflow.workflow_editor.storage import _write_json_atomic
 from ..workflow.workflow_editor.validation import validate_document
 from .decisions import select_connections
 from .recovery import MAX_RETRIES
+from .structure import node_operations, node_options
 from .reviewer import review_workflow_result
 
 
@@ -48,10 +49,12 @@ def repair_workflow(
     )
     if repairable:
         gaps = plan_connections(doc, registry)
+    structural = node_options(doc, registry, gaps) if gaps else []
     if choices:
         if not repairable or not all(isinstance(c, dict) for c in choices):
             raise WorkflowError("Invalid repair choices")
-        operations = select_connections(gaps, [c for c in choices if "value" not in c])
+        operations = node_operations(doc, structural, [c for c in choices if "action" in c])
+        operations += select_connections(gaps, [c for c in choices if "value" not in c and "action" not in c])
         operations += select_parameters(parameters, [c for c in choices if "value" in c])
     if repairable:
         operations += [gap["operation"] for gap in gaps if "operation" in gap]
@@ -82,7 +85,7 @@ def repair_workflow(
         output_revision=candidate.revision if output else None,
         status=("saved" if output else "blocked" if errors else "preview" if initial else "passed"),
         valid=not errors, initial_errors=initial, errors=errors, gaps=gaps,
-        parameter_options=parameters if repairable else [],
+        node_options=structural, parameter_options=parameters if repairable else [],
         operations=operations, applied_count=len(operations) if output else 0,
         changes=changes if output else [],
     )

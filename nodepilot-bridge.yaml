@@ -1,0 +1,2 @@
+﻿nodepilot:
+  custom_nodes: src/nodepilot/workflow/canvas_bridge/custom_nodes

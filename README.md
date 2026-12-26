@@ -362,7 +362,12 @@ MCP 工具 `optimize_comfyui_workflow` 面向已验证、已填种子的本地 U
 
 ### 本地 ComfyUI 实时画布
 
-首次安装在 NodePilot 目录执行以下命令，替换为实际的 ComfyUI 根目录。安装命令只创建新的 custom_nodes/nodepilot_bridge 目录。已有同名扩展时会停止。
+源码开发时，在 ComfyUI 原有启动命令末尾追加以下参数。配置使用相对路径，移动项目后只需调整启动参数中的 YAML 路径。请勿同时在 custom_nodes 中安装第二份扩展。
+
+```powershell
+--extra-model-paths-config "E:\university\NodePilot_master\NodePilot\nodepilot-bridge.yaml"
+```
+如果希望复制安装，可在 NodePilot 目录执行以下命令，替换为实际的 ComfyUI 根目录。安装命令只创建新的 custom_nodes/nodepilot_bridge 目录。已有同名扩展时会停止。
 
 ```powershell
 .venv\Scripts\nodepilot.exe canvas --install-root "D:\software\comfyui\ComfyUI"

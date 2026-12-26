@@ -1,4 +1,4 @@
-﻿"""Run with ComfyUI's Python to exercise the extension routes without starting ComfyUI."""
+"""Run with ComfyUI's Python to exercise the extension routes without starting ComfyUI."""
 
 import asyncio
 import runpy
@@ -15,7 +15,7 @@ async def main():
     routes = web.RouteTableDef()
     server = SimpleNamespace(routes=routes, sockets={"first": socket, "second": socket})
     sys.modules["server"] = SimpleNamespace(PromptServer=SimpleNamespace(instance=server))
-    runpy.run_path("src/nodepilot/workflow/canvas_bridge/extension/__init__.py")
+    runpy.run_path("src/nodepilot/workflow/canvas_bridge/custom_nodes/nodepilot_bridge/__init__.py")
     app = web.Application()
     app.add_routes(routes)
     async with TestClient(TestServer(app)) as client:

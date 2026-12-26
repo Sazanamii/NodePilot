@@ -13,7 +13,7 @@ def _run(args):
         target = root / "custom_nodes" / "nodepilot_bridge"
         if not (root / "main.py").is_file() or not target.parent.is_dir() or target.exists():
             raise WorkflowError("请检查 ComfyUI 根目录，已有扩展不会被覆盖")
-        shutil.copytree(Path(__file__).parent / "extension", target,
+        shutil.copytree(Path(__file__).parent / "custom_nodes" / "nodepilot_bridge", target,
                         ignore=shutil.ignore_patterns("__pycache__"))
         result = dict(installed=str(target), restart_required=True)
     else:

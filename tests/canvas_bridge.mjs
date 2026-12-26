@@ -1,8 +1,8 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
 
-const bridge = readFileSync("src/nodepilot/workflow/canvas_bridge/extension/web/bridge.js", "utf8");
+const bridge = readFileSync("src/nodepilot/workflow/canvas_bridge/custom_nodes/nodepilot_bridge/web/bridge.js", "utf8");
 let listener;
 let response;
 const node = {id: 1, type: "KSampler", widgets_values: [42, "fixed", 20]};

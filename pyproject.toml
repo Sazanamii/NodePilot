@@ -26,4 +26,4 @@ include = ["nodepilot*"]
 namespaces = false
 
 [tool.setuptools.package-data]
-"nodepilot.workflow.canvas_bridge.extension" = ["web/*.js"]
+"nodepilot.workflow.canvas_bridge" = ["custom_nodes/nodepilot_bridge/__init__.py", "custom_nodes/nodepilot_bridge/web/*.js"]

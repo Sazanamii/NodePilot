@@ -300,3 +300,27 @@ MCP 工具 `insert_comfyui_lora` 接收 `workflow_path`、`source_id` 和 `lora_
 调用 `insert_comfyui_controlnet`，传入 `workflow_path`、`sampler_id`、`control_net_name`、ComfyUI 输入目录中的 `image` 文件名。默认 `preprocessor="openpose"`，也支持 `canny` 或用 `none` 直接读取已处理的控制图。请使用与预处理类型、底模匹配的权重。可设置 `strength`、`start_percent`、`end_percent`。
 
 仅改接指定 KSampler 或 KSamplerAdvanced 的正负条件，保留上游条件链。先预览，再以相同参数追加 `apply=true` 和 `base_hash`（预览的 revision），默认另存为 `*.controlnet.json`。串联多个增强工具时，下一步使用上一步的 output_path。工具不会提交生图任务。
+
+### 从自然语言规划 SDXL 工作流
+
+MCP 调用 `plan_comfyui_workflow`，例如传入以下需求。将底模、LoRA 和参考图名称替换为本地资源名。
+
+```json
+{
+  "goal": "森林里的人像，侧逆光，使用角色 LoRA 和参考图姿态，二次放大 1.5 倍",
+  "checkpoint": "model.safetensors",
+  "lora": "character.safetensors",
+  "pose_image": "pose.png",
+  "pose_model": "OpenPoseXL2.safetensors",
+  "user_params": {"steps": 30}
+}
+```
+
+未传 intent 时，工具通过 MCP Sampling 将 goal 发给宿主模型。请勿在 goal 中填写敏感信息。模型拆分主体、场景、动作和光照，选择 LoRA、OpenPose、局部背景、二次采样、亮度和锐化。Python 决定节点顺序、端口、布局和默认采样预设。显式 user_params 优先于模型建议。路径和权重名称由调用方提供。
+
+- `client_required` 表示宿主不支持 Sampling。外层 Agent 根据返回的 intent_schema 填写 intent 并再次调用，跳过模型请求。
+- `needs_input` 列出待补充素材或模型报告的未支持功能。再次调用时可复用返回的 intent。
+- `blocked` 表示预检失败，检查 missing_nodes、errors 或 reason。
+- `ready` 表示候选草稿通过静态预检。核对 nodes 和 sampling 后，将 arguments 加上新文件 workflow_path 传给 compose_sdxl_workflow。省略 seed 会保留待填种子。规划过程不会写画布或提交生图任务。静态预检无法保证权重兼容性。
+
+命令行 `nodepilot workflow-plan` 接收结构化的 `--intent` JSON 与 `--checkpoint`，可通过 `--object-info` 指定本地节点定义。

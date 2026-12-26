@@ -1,6 +1,11 @@
 """按语义角色搭建 SDXL 图，所有节点和连线通过原有 Patch 校验。"""
 
+from pathlib import Path
 from typing import Any
+
+from ..workflow_editor.document import WorkflowDocument
+from ..workflow_editor.patch import prepare_patch
+from ..workflow_editor.registry import NodeRegistry
 
 from ..errors import WorkflowError
 from ..parameters import load_presets, resolve_sampling
@@ -48,6 +53,7 @@ def compose_sdxl_workflow(
     refine_preset: str | None = None,
     refine_agent_params: dict[str, Any] | None = None,
     refine_user_params: dict[str, Any] | None = None,
+    preview: bool = False,
 ) -> dict[str, Any]:
     """Build a new SDXL UI graph from a subject and optional independent effects.
 
@@ -55,7 +61,7 @@ def compose_sdxl_workflow(
     ComfyUI input image and a compatible OpenPose ControlNet filename. Detail
     controls sharpening. background_top confines extra conditioning to the upper
     45% of the scene. refine_scale > 1 adds a second latent pass (up to 2x).
-    Omit seed to leave a draft. Never submits a job.
+    Set preview=True for in-memory validation only. Omit seed to leave a draft. Never submits a job.
     Sampling defaults come from presets.yaml. Put suggested steps, cfg,
     sampler_name, scheduler and denoise in agent_params. Reserve user_params
     for explicit user requests, which take priority. Use refine_* for pass two.
@@ -131,6 +137,19 @@ def compose_sdxl_workflow(
     add("output", "SaveImage", column, images=image, filename_prefix="NodePilot")
     if seed is not None:
         graph.operations.append(dict(op="set_seeds", seed=seed))
+    if preview:
+        registry = NodeRegistry.load(object_info_path, False)
+        nodes = [dict(role=role, node_id=op["node_id"], class_type=op["class_type"])
+                 for role, op in zip(graph.roles, graph.operations)]
+        missing = sorted({n["class_type"] for n in nodes} - registry.nodes.keys())
+        result = dict(nodes=nodes, missing_nodes=missing, sampling=sampling,
+                      roles=graph.roles, output_path=None, success=False)
+        if missing:
+            return result
+        candidate, _, errors = prepare_patch(WorkflowDocument(Path(workflow_path), {}),
+                                             graph.operations, registry, draft=seed is None)
+        result.update(success=not errors, pending_seeds=candidate.pending(), errors=errors)
+        return result
     result = apply_workflow_patch(workflow_path, graph.operations, create=True,
                                   draft=seed is None, object_info_path=object_info_path)
     result["roles"] = graph.roles

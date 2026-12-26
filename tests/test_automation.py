@@ -91,13 +91,17 @@ class AutomationTest(unittest.TestCase):
                     if response.get("method") == "sampling/createMessage":
                         data = response["params"]["messages"][0]["content"]["text"]
                         payload = json.loads(data)
-                        self.assertEqual(payload["goal"], "standard")
-                        options = payload["options"]
-                        self.assertTrue(all("text" not in item for item in options))
-                        choices = [item["choice"] for item in options
-                                   if item["choice"].get("source_id") == roles["positive"]
-                                   or item["choice"].get("action") == "add_decode"
-                                   or "standard" in item.get("sources", [])]
+                        if payload["goal"] == "forest with LoRA":
+                            self.assertEqual(set(payload), {"goal"})
+                            choices = dict(subject="forest", use_lora=True, agent_params={"steps": 30})
+                        else:
+                            self.assertEqual(payload["goal"], "standard")
+                            options = payload["options"]
+                            self.assertTrue(all("text" not in item for item in options))
+                            choices = [item["choice"] for item in options
+                                       if item["choice"].get("source_id") == roles["positive"]
+                                       or item["choice"].get("action") == "add_decode"
+                                       or "standard" in item.get("sources", [])]
                         reply = dict(role="assistant", model="test",
                                      content=dict(type="text", text=json.dumps(choices)))
                         process.stdin.write(json.dumps(dict(jsonrpc="2.0", id=response["id"],
@@ -116,6 +120,20 @@ class AutomationTest(unittest.TestCase):
                 self.assertFalse(result.get("isError"), result)
                 return result["structuredContent"]
 
+            planner = "plan_comfyui_workflow"
+            request = dict(goal="forest with LoRA", checkpoint="model", object_info_path=str(schema))
+            missing = call(planner, **request)
+            self.assertEqual(missing["missing_assets"], ["lora"])
+            plan = call(planner, **request, lora="style.safetensors", user_params={"steps": 40})
+            self.assertEqual(plan["status"], "ready", plan)
+            self.assertEqual(plan["sampling"]["sampler"]["values"]["steps"], 40)
+            self.assertIn("lora", plan["roles"])
+            self.assertIsNone(plan["output_path"])
+            self.assertEqual(call(planner, **request, intent=dict(subject="trees", scene="fog"))
+                             ["missing_nodes"], ["StringConcatenate"])
+            generated = call(plan["tool"], **plan["arguments"], workflow_path=str(directory / "plan.json"))
+            self.assertEqual(generated["roles"], plan["roles"])
+            self.assertEqual(generated["pending_seeds"], plan["pending_seeds"])
             recipes = call("list_lora_templates")
             self.assertIn("templates", recipes)
             for detail, expected in [(0.0, 7), (0.25, 8)]:

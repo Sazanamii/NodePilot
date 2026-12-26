@@ -1,4 +1,4 @@
-﻿"""Translate visual feedback into a bounded, revision-checked editor preview."""
+"""Translate visual feedback into a bounded, revision-checked editor preview."""
 
 from typing import Literal
 
@@ -29,6 +29,7 @@ class Change(BaseModel):
 
 class Feedback(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
+    preference: Literal["current", "previous", "tie"] | None = None
     verdict: Literal["keep", "adjust", "review"]
     findings: list[str] = Field(max_length=12)
     changes: list[Change] = Field(default_factory=list, max_length=8)

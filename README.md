@@ -336,3 +336,26 @@ MCP 调用 `plan_comfyui_workflow`，例如传入以下需求。将底模、LoRA
 ### 图片质量审查
 
 使用 `inspect_comfyui_images` 批量检查本地成图。使用 `review_comfyui_image` 对照工作流预览参数修改建议。视觉模型需显式启用，默认不发送图片。详见[图片质量检测](src/nodepilot/workflow/image_quality/README.md)。
+
+### 自动迭代与历史版本
+
+MCP 工具 `optimize_comfyui_workflow` 面向已验证、已填种子的本地 UI 工作流。只运行可信画布。先用 `validate_comfyui_workflow` 获取 revision 和检查结果。以下为调用参数示例，路径和版本需替换。开启两项开关会实际消耗 GPU、写出图片，并将候选缩略图、目标和可调参数发送给宿主视觉模型。
+
+```json
+{
+  "workflow_path": "portrait.json",
+  "base_hash": "填入已核对的 revision",
+  "run_dir": "runs/portrait-001",
+  "output_dir": "D:/software/comfyui/ComfyUI/output",
+  "goal": "保留柔和侧光，改善眼睛细节",
+  "max_rounds": 3,
+  "timeout_seconds": 300,
+  "execute": true,
+  "use_vision": true
+}
+```
+
+- 默认不执行。需要支持多模态 Sampling 的宿主。默认不发送或改写提示词，允许时另设 `include_prompt=true`。每次使用全新 run_dir，output_dir 必须是当前 ComfyUI 的本地输出根目录。
+- 每轮只提交一次。总上限为 1 至 5 轮，含初次出图。每轮归档 1 至 16 张 output 图片的 RGB PNG 副本，透明区域按白底合成。按本地提示数量选取最少的一张进入视觉审查，同分选第一张。多图工作流建议只用一个最终 SaveImage。
+- 第二轮起同时审查当前候选和历史最佳，只有新候选胜出且调整方案通过校验才继续。打平、退步、重复参数、模型不确定、反馈无效或达到上限时停止。每轮保留独立的 UI 画布，原始文件和种子不变。最佳结果由 history.json 中的 best 指向，尚无明确判断时可为空。
+- 查询进度可调用 `get_optimization_history(run_dir)` 或 `nodepilot optimization-history --run-dir runs/portrait-001`。历史可能含提示词、工作流、生成图片和本地路径，请妥善保管。timeout_seconds 是每轮排队和出图的轮询预算，单次网络请求可能额外耗时。超时或中断不会取消已排队的任务，也不会自动重提。可根据历史记录中的 prompt_id 查询任务状态。

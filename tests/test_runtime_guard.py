@@ -92,3 +92,45 @@ class Boundaries(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(Exception, "goal_met"):
             await self.server.call_tool("optimize_comfyui_workflow", {"execute": True})
         self.assertEqual(session.create_message.await_count, 1)
+
+    async def test_device_seconds_are_separate(self):
+        from nodepilot.runtime.execution.timing import execution_duration
+        from nodepilot.workflow.execution.jobs import get_job
+        from unittest.mock import patch
+        from uuid import uuid4
+
+        pid = str(uuid4())
+        status = {
+            "status_str": "success",
+            "messages": [
+                ["execution_start", {"timestamp": 400}],
+                ["execution_success", {"timestamp": 1800}],
+            ],
+        }
+        self.assertEqual(execution_duration(status), 1400)
+        self.server.gpu_meter = SimpleNamespace(estimate=lambda *_: 120, measured=lambda _: 0.75)
+
+        @self.server.tool(name="submit_comfyui_workflow")
+        def submit() -> dict:
+            before_submit("prompt")
+            consume_prompt_permit()
+            return {"submitted": True, "prompt_id": pid}
+
+        self.server.add_tool(get_job, name="get_comfyui_job")
+        self.server.ready()
+        self.meta["action_id"] = "send"
+        await self.server.call_tool("submit_comfyui_workflow", {})
+        self.assertEqual(self.server.ledger.remaining(digest("t"))["gpu_seconds"], 480)
+        self.meta.pop("action_id")
+        with patch(
+            "nodepilot.workflow.execution.jobs._request", return_value={pid: {"status": status}}
+        ):
+            for _ in range(2):
+                await self.server.call_tool("get_comfyui_job", {"prompt_id": pid})
+        receipt = self.server.ledger.receipt(digest("t"), digest("send") + ":execute")
+        self.assertEqual(receipt.gpu_seconds, 0.75)
+        self.assertEqual(receipt.execution_ms, 1400)
+        self.assertEqual(self.server.ledger.remaining(digest("t"))["gpu_seconds"], 599)
+        self.server.gpu_meter.estimate = lambda *_: None
+        with self.assertRaisesRegex(Exception, "gpu_estimate_unknown"):
+            await self.server.call_tool("submit_comfyui_workflow", {})

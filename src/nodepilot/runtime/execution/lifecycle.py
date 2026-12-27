@@ -56,6 +56,11 @@ class Execution:
             return None
         if cost is None:
             return None
+        if self.runtime.gpu_meter is not None and self.runtime.ledger:
+            estimate = self.runtime.gpu_meter.estimate(self.tool, self.args)
+            if type(estimate) is not int or estimate <= 0:
+                self.block("pending: gpu_estimate_unknown")
+            cost["gpu_seconds"] = estimate
         if cost.get("probe_runs"):
             limit = self.runtime.settings.modes[self.task.mode].max_probe_nodes
             if len(self.args.get("node_ids") or []) > limit:

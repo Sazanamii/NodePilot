@@ -20,6 +20,7 @@ from ..runtime.context import TaskContextFormatter
 from ..runtime.contracts import Event, Task
 from ..runtime.coordinator import Coordinator
 from ..runtime.execution.lifecycle import Execution
+from ..runtime.execution.timing import GpuMeter, total_duration
 from ..runtime.execution.outcomes import confirmation, digest, outcome_for
 from ..runtime.hooks import current_call
 from ..runtime.policy import RuntimePolicy
@@ -127,9 +128,10 @@ class Call(Execution):
 class RuntimeMCP(FastMCP):
     """Single local stdio workspace per process. Use plain FastMCP for off."""
 
-    def __init__(self, settings, root: Path):
+    def __init__(self, settings, root: Path, *, gpu_meter: GpuMeter | None = None):
         super().__init__("nodepilot")
         self.settings = settings
+        self.gpu_meter = gpu_meter
         self.names = set()
         self.ledger = (
             SQLiteLedger(root / "ledger.db", settings) if settings.rollout == "enforce" else None
@@ -153,7 +155,11 @@ class RuntimeMCP(FastMCP):
             return
         try:
             self.ledger.reconcile_unknown(task_id, outcome)
-        except (sqlite3.Error, ValueError):
+            elapsed = total_duration(data)
+            gpu = self.gpu_meter.measured(outcome) if self.gpu_meter else None
+            if elapsed is not None or gpu is not None:
+                self.ledger.confirm_timing(task_id, outcome, elapsed, gpu)
+        except (sqlite3.Error, ValueError, TypeError, ArithmeticError, OSError):
             # Reconciliation is advisory; a read result must still be returned.
             pass
 
@@ -252,8 +258,8 @@ class RuntimeMCP(FastMCP):
                         call.cache_key, True
                     ):
                         self.cache.put(store_key, data, 60)
-                if isinstance(data, dict):
-                    self.confirm(call.task.task_id, tool, data)
+                if self.ledger is not None and confirmation(tool, data) is not None:
+                    await anyio.to_thread.run_sync(self.confirm, call.task.task_id, tool, data)
                 if reserved:
                     state = outcome.state
                 else:

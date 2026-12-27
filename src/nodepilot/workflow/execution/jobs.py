@@ -2,6 +2,8 @@ from typing import Any
 from uuid import UUID
 
 from ...runtime.execution.guard import before_submit
+from ...runtime.execution.timing import execution_duration
+from ...runtime.hooks import current_call
 from ..dependencies.lock import check_lock
 from ..workflow_editor.health import graph_health
 from ..workflow_editor.validation import validate_document
@@ -65,7 +67,13 @@ def get_job(prompt_id: str) -> dict[str, Any]:
         state = status.get("status_str", "unknown")
         if errors:
             state = "interrupted" if errors[-1]["code"] == "interrupted" else "error"
-        return dict(prompt_id=key, state=state, outputs=item.get("outputs", {}), errors=errors)
+        result = dict(prompt_id=key, state=state, outputs=item.get("outputs", {}), errors=errors)
+        scope = current_call.get()
+        if scope is not None and scope.runtime.ledger is not None:
+            duration = execution_duration(status)
+            if duration is not None:
+                result["duration_ms"] = duration
+        return result
     queue = _request("/queue")
     for state in ("running", "pending"):
         if any(row[1] == key for row in queue.get("queue_" + state, [])):

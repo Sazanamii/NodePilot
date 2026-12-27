@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 import sqlite3
 import uuid
 from contextlib import contextmanager
@@ -132,6 +133,48 @@ class SQLiteLedger:
     def reconcile_unknown(self, task_id: str, outcome: Outcome) -> int:
         with self._transaction() as db:
             return reconcile_unknown(db, task_id, outcome)
+
+    def confirm_timing(self, task_id, evidence, execution_ms=None, gpu_seconds=None):
+        """Replace an estimate once, only for the entire matching external execution."""
+        with self._transaction() as db:
+            rows = db.execute(
+                "SELECT reservation, receipt, planned FROM actions "
+                "WHERE task=? AND final=1 AND receipt IS NOT NULL",
+                (task_id,),
+            ).fetchall()
+            for row in rows:
+                receipt = Settlement.model_validate_json(row["receipt"])
+                old = receipt.outcome
+                if old.batch_id or evidence.batch_id:
+                    if (
+                        not old.batch_id
+                        or old.batch_id != evidence.batch_id
+                        or not set(old.prompt_ids).issubset(evidence.prompt_ids)
+                    ):
+                        continue
+                elif old.job_id or evidence.job_id:
+                    if not old.job_id or old.job_id != evidence.job_id:
+                        continue
+                elif not old.prompt_ids or set(old.prompt_ids) != set(evidence.prompt_ids):
+                    continue
+                values = receipt.model_dump()
+                if receipt.execution_ms is None:
+                    values["execution_ms"] = execution_ms
+                if (
+                    receipt.gpu_seconds is None
+                    and gpu_seconds is not None
+                    and "gpu_seconds" in json.loads(row["planned"])
+                ):
+                    values["gpu_seconds"] = gpu_seconds
+                    # Record overruns honestly; subsequent work sees zero remaining credit.
+                    values["actual"]["gpu_seconds"] = math.ceil(gpu_seconds)
+                updated = Settlement.model_validate(values)
+                if updated != receipt:
+                    db.execute(
+                        "UPDATE actions SET charged=?, receipt=? WHERE reservation=?",
+                        (json.dumps(updated.actual), updated.model_dump_json(), row["reservation"]),
+                    )
+                return
 
     def _settle(self, rid, outcome, receipt):
         with self._transaction() as db:

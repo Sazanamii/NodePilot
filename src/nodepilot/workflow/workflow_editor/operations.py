@@ -1,11 +1,13 @@
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
+from pydantic import Field
 from typing_extensions import NotRequired, TypedDict
 
 
 class SetParametersOperation(TypedDict):
     op: Literal["set_parameters"]
     node_id: str
-    values: dict[str, Any]
+    values: NotRequired[dict[str, Any]]
+    inputs: NotRequired[dict[str, Any]]
 
 
 class Connect(TypedDict):
@@ -27,6 +29,8 @@ class AddNode(TypedDict):
     node_id: str
     class_type: str
     inputs: NotRequired[dict[str, Any]]
+    values: NotRequired[dict[str, Any]]
+    title: NotRequired[str]
     pos: NotRequired[list[float]]
 
 
@@ -41,4 +45,19 @@ class SetSeeds(TypedDict):
     scope: NotRequired[Literal["pending", "all"]]
 
 
-Operation = SetSeeds | SetParametersOperation | Connect | Disconnect | AddNode | RemoveNode
+class SetTitle(TypedDict):
+    op: Literal["set_title"]
+    node_id: str
+    title: str
+
+
+class Move(TypedDict):
+    op: Literal["move"]
+    node_id: str
+    pos: list[float]
+
+
+Operation = Annotated[
+    SetSeeds | SetParametersOperation | Connect | Disconnect | AddNode | RemoveNode | SetTitle | Move,
+    Field(discriminator="op"),
+]

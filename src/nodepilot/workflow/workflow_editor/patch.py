@@ -1,11 +1,12 @@
 import copy
+from math import isfinite
 import secrets
 from pathlib import Path
 from typing import Any
 
 from ..connections import apply_connection
 from ..errors import WorkflowError
-from .canvas import SEEDS, make_node, read_canvas, widget_values
+from .canvas import CONTROL, update_widgets, SEEDS, make_node, read_canvas, widget_values
 from .sync import set_seed, sync_canvas
 from .storage import _write_json_atomic, new_workflow_path
 from .registry import NodeRegistry
@@ -88,7 +89,7 @@ def prepare_patch(
     errors = []
     changes = []
     for index, operation in enumerate(operations):
-        if not isinstance(operation, dict) or operation.get("op") not in ("set_seeds", "set_parameters", "connect", "disconnect", "add_node", "remove_node"):
+        if not isinstance(operation, dict) or operation.get("op") not in ("set_seeds", "set_parameters", "connect", "disconnect", "add_node", "remove_node", "set_title", "move"):
             errors.append(
                 _error(
                     str(index),
@@ -99,7 +100,19 @@ def prepare_patch(
             )
             continue
         node_id = str(operation.get("node_id", ""))
-        values = operation.get("values")
+        if "values" in operation and "inputs" in operation:
+            errors.append(_error(node_id, "values", "ambiguous_values", "Use values or inputs, not both"))
+            continue
+        values = operation.get("values", operation.get("inputs", {}))
+        if not isinstance(values, dict):
+            errors.append(_error(node_id, "values", "invalid_values", "Expected an object"))
+            continue
+        values = copy.deepcopy(values)
+        if CONTROL in values and values[CONTROL] not in (
+                "fixed", "randomize", "increment", "decrement"):
+            errors.append(_error(node_id, CONTROL, "invalid_mode", "Expected fixed, randomize, increment or decrement"))
+            continue
+        mode = values.pop(CONTROL, None)
         node = candidate.data.get(node_id)
         op = operation["op"]
         if op == "set_seeds":
@@ -122,26 +135,44 @@ def prepare_patch(
                 set_seed(candidate.nodes()[key], name, seed)
                 changes.append(dict(op=op, node_id=key, field=name, new_value=seed))
             continue
+        if op in ("move", "add_node", "set_title"):
+            pos = operation.get("pos")
+            if (op == "move" or "pos" in operation) and not (
+                isinstance(pos, list) and len(pos) == 2 and
+                all(type(x) in (int, float) and isfinite(x) for x in pos)
+            ):
+                errors.append(_error(node_id, "pos", "invalid_position", "Expected [x, y]"))
+                continue
+            if (op == "set_title" or "title" in operation) and not isinstance(operation.get("title"), str):
+                errors.append(_error(node_id, "title", "invalid_title", "Expected a string"))
+                continue
         if op == "add_node":
-            kind, inputs = operation.get("class_type"), operation.get("inputs", {})
+            kind, inputs = operation.get("class_type"), values
             if len(node_id) > 15 or not node_id.isascii() or not node_id.isdecimal() or str(int(node_id)) != node_id or node is not None or not isinstance(kind, str) or not isinstance(inputs, dict):
                 errors.append(_error(node_id, "node_id", "invalid_node", "节点重复或定义无效"))
                 continue
-            inputs = copy.deepcopy(inputs)
             if kind not in registry.nodes:
                 errors.append(_error(node_id, "class_type", "unknown_node", f"未知节点 {kind}"))
                 continue
-            make_node(candidate.canvas, node_id, kind, registry.nodes[kind], inputs, operation.get("pos"))
+            ui = make_node(candidate.canvas, node_id, kind, registry.nodes[kind], inputs, operation.get("pos"))
             candidate.data[node_id] = {"class_type": kind, "inputs": inputs}
+            if "title" in operation:
+                ui["title"] = operation["title"]
             changes.append({"op": op, "node_id": node_id})
-            continue
-        if op == "set_parameters":
-            # 参数模块复用编辑器校验，执行操作时再加载以避免初始化互相依赖。
-            from ..parameters import set_node_parameters
-
-            updates, issues = set_node_parameters(candidate, registry, node_id, values)
-            changes.extend(updates)
-            errors.extend(issues)
+        if op in ("add_node", "set_parameters"):
+            if op == "set_parameters" and (values or mode is None):
+                from ..parameters import set_node_parameters
+                updates, issues = set_node_parameters(candidate, registry, node_id, values)
+                changes.extend(updates)
+                errors.extend(issues)
+            if mode is not None:
+                ui = candidate.nodes().get(node_id)
+                if not ui or CONTROL not in widget_values(ui):
+                    errors.append(_error(node_id, CONTROL, "missing_control", "No seed control on this node"))
+                    continue
+                old = widget_values(ui)[CONTROL]
+                update_widgets(ui, {CONTROL: mode})
+                changes.append(dict(node_id=node_id, field=CONTROL, old_value=old, new_value=mode))
             continue
         if op in ("connect", "disconnect"):
             issue = apply_connection(candidate, operation)
@@ -154,6 +185,12 @@ def prepare_patch(
             errors.append(
                 _error(node_id, "node_id", "unknown_node", "工作流中不存在该节点")
             )
+            continue
+        if op in ("set_title", "move"):
+            field = "title" if op == "set_title" else "pos"
+            ui = candidate.nodes()[node_id]
+            changes.append(dict(operation, old_value=ui.get(field)))
+            ui[field] = operation[field]
             continue
         if op == "remove_node":
             candidate.canvas["nodes"].remove(candidate.nodes()[node_id])

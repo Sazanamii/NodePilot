@@ -6,6 +6,7 @@ from ..workflow.canvas_bridge.history import list_comfyui_canvas_backups, restor
 from ..workflow.canvas_bridge.client import patch_comfyui_canvas
 from ..workflow.canvas_bridge import get_comfyui_canvas
 from ..workflow.composition.insert import insert_comfyui_controlnet, insert_comfyui_lora
+from ..workflow.workflow_editor.duplicate import duplicate_workflow
 from .pose import generate_comfyui_pose
 from ..workflow.composition import compose_sdxl_workflow
 from ..workflow.connections import auto_connect_workflow
@@ -82,6 +83,8 @@ def apply_comfyui_workflow_patch(
     wiring and pending seeds. Omit seed/noise_seed to defer. set_seeds with
     seed="random" or a safe integer fills pending controls with one fixed value;
     scope="all" also replaces existing unlinked seeds.
+    add_node and set_parameters accept values (or inputs), including control_after_generate.
+    add_node accepts title and pos. Use set_title with title, move with pos.
     add_node inputs can include [source_id, zero_based_slot]. connect replaces an
     input. Use disconnect before changing a link to a literal. Validate the final
     graph as a batch. Edits default to .edited.json. Pass base_hash to guard edits.
@@ -102,6 +105,7 @@ def apply_comfyui_workflow_patch(
 def register(mcp: FastMCP) -> None:
     mcp.tool(name="auto_connect_comfyui_workflow")(auto_connect_workflow)
     mcp.tool()(generate_comfyui_pose)
+    mcp.tool()(duplicate_workflow)
     mcp.tool()(compose_sdxl_workflow)
     mcp.tool()(insert_comfyui_lora)
     mcp.tool()(insert_comfyui_controlnet)

@@ -1,11 +1,17 @@
 from mcp.server.fastmcp import FastMCP
 
 from . import batch, dependencies, editor, execution, inventory, planner, quality, supervisor, training
+from ..workflow import experiments
 from .features import Features, load_features
 
 
 def register_tools(mcp: FastMCP, settings: Features | None = None) -> None:
     settings = settings if settings is not None else load_features()
+    if settings.execution and settings.image_quality.enabled and settings.image_quality.python_check:
+        mcp.tool()(experiments.compare_comfyui_batch)
+    if settings.execution and settings.workflow_editor:
+        for tool in experiments.COMMANDS:
+            mcp.tool()(tool)
     if settings.inventory:
         inventory.register(mcp)
     if settings.workflow_editor:
@@ -23,5 +29,7 @@ def register_tools(mcp: FastMCP, settings: Features | None = None) -> None:
         execution.register(mcp)
         if settings.canvas_bridge and settings.batch_generation.enabled and settings.batch_generation.canvas:
             batch.register(mcp)
+        elif settings.workflow_editor:
+            batch.register_tracking(mcp)
     if settings.supervisor:
         supervisor.register(mcp)

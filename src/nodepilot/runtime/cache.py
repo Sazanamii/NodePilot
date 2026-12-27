@@ -44,7 +44,32 @@ class ScopedReadCache:
         self.clock = clock
         self.capacity = capacity
         self.entries = OrderedDict()
+        self.versions = OrderedDict()
         self.lock = Lock()
+
+    def file_version(self, source, *, refresh=False):
+        """Cheap metadata checks are for reads only. Writers still compare full revisions."""
+
+        def identity():
+            stat = source.stat()
+            return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+        stamp = identity()
+        with self.lock:
+            cached = self.versions.get(source)
+            if not refresh and cached and cached[0] == stamp and self.clock() < cached[1]:
+                self.versions.move_to_end(source)
+                return cached[2]
+        with source.open("rb") as stream:
+            version = hashlib.file_digest(stream, "sha256").hexdigest()
+        if stamp != identity():
+            return ""
+        with self.lock:
+            self.versions[source] = (stamp, self.clock() + 60, version)
+            self.versions.move_to_end(source)
+            while len(self.versions) > self.capacity:
+                self.versions.popitem(last=False)
+        return version
 
     def key(self, task: Task, tool: str, arguments: dict, source_version: str) -> str:
         source = self.SOURCES.get(tool)

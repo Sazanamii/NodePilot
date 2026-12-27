@@ -68,6 +68,22 @@ class RuntimeSettings(Record):
 class RuntimeFile(Record):
     runtime: RuntimeSettings
 
+    @model_validator(mode="before")
+    @classmethod
+    def migrate_legacy_limits(cls, raw):
+        """Original v1 files had none of the three extended limits. Never alter disk."""
+        runtime = raw.get("runtime") if isinstance(raw, dict) else None
+        if not isinstance(runtime, dict) or runtime.get("version") != 1:
+            return raw
+        modes = runtime.get("modes")
+        extra = {"max_gpu_seconds": 0, "max_training_steps": 0, "max_probe_nodes": 0}
+        if not isinstance(modes, dict) or any(
+            not isinstance(row, dict) or extra.keys() & row.keys() for row in modes.values()
+        ):
+            return raw
+        migrated = {name: {**extra, **row} for name, row in modes.items()}
+        return {**raw, "runtime": {**runtime, "modes": migrated}}
+
 
 class ConfigLoader(Protocol):
     def load(self, path: str | None = None) -> RuntimeSettings: ...

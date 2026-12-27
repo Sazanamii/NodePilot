@@ -31,3 +31,26 @@ class CacheTests(unittest.TestCase):
         cache.put(k, {}, 10)
         self.assertFalse(key(a=1, b=2, refresh=True))
         self.assertIsNone(cache.get(k))
+
+    def test_version_fast_path(self):
+        from unittest.mock import patch
+        from pathlib import Path
+        import hashlib
+        import tempfile
+
+        cache = ScopedReadCache(
+            CacheSettings(inventory=True, node_schema=True, workflow_summary=True), "w", "s"
+        )
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch("hashlib.file_digest", wraps=hashlib.file_digest) as hashed,
+        ):
+            path = Path(folder) / "doc"
+            path.write_bytes(b"one")
+            v = cache.file_version(path)
+            self.assertEqual(cache.file_version(path), v)
+            self.assertEqual(hashed.call_count, 1)
+            self.assertEqual(cache.file_version(path, refresh=True), v)
+            path.write_bytes(b"changed")
+            self.assertNotEqual(cache.file_version(path), v)
+            self.assertEqual(hashed.call_count, 3)

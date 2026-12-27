@@ -35,3 +35,18 @@ class Configuration(unittest.TestCase):
                 )
                 with self.assertRaises(ValueError):
                     YamlConfigLoader().load(str(path))
+
+    def test_old_v1_no_mutation(self):
+        import yaml
+        from nodepilot.runtime.config import RuntimeFile
+
+        raw = yaml.safe_load(CONFIG.read_text(encoding="utf8"))
+        for row in raw["runtime"]["modes"].values():
+            for key in ("max_training_steps", "max_gpu_seconds", "max_probe_nodes"):
+                del row[key]
+        cfg = RuntimeFile.model_validate(raw).runtime
+        self.assertEqual(cfg.modes["standard"].max_training_steps, 0)
+        self.assertNotIn("max_training_steps", raw["runtime"]["modes"]["quick"])
+        raw["runtime"]["modes"]["quick"]["max_gpu_seconds"] = 1
+        with self.assertRaises(ValueError):
+            RuntimeFile.model_validate(raw)

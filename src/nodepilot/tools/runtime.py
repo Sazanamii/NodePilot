@@ -1,6 +1,5 @@
 """Optional stdio MCP adapter. Tool signatures and registrations stay unchanged."""
 
-import hashlib
 import inspect
 import json
 import os
@@ -82,8 +81,11 @@ class Call(Execution):
             return ""
         try:
             source = Path(path).expanduser().resolve()
-            with source.open("rb") as stream:
-                version = hashlib.file_digest(stream, "sha256").hexdigest()
+            version = self.runtime.cache.file_version(
+                source, refresh=not store and self.args.get("refresh", False)
+            )
+            if not version:
+                return ""
         except OSError:
             return ""
         arguments = self.args
@@ -217,13 +219,19 @@ class RuntimeMCP(FastMCP):
                     )
                     state = "success"
                     return data
-                key = call.cache_key()
+                cacheable = (
+                    tool in ("get_comfyui_workflow", "get_comfyui_node_schema")
+                    and self.settings.rollout == "enforce"
+                )
+                key = await anyio.to_thread.run_sync(call.cache_key) if cacheable else ""
                 cached = self.cache.get(key) if key else None
                 if cached is not None:
                     data, call.hit = cached, True
                 else:
                     reserved = call.begin(training_steps)
-                    store_key = key or call.cache_key(store=True)
+                    store_key = key
+                    if cacheable and not key:
+                        store_key = await anyio.to_thread.run_sync(call.cache_key, True)
                     try:
                         if inspect.iscoroutinefunction(fn):
                             data = await fn(*args, **kwargs)
@@ -240,7 +248,9 @@ class RuntimeMCP(FastMCP):
                     if reserved:
                         outcome = outcome_for(data)
                         call.finish(reserved, data, outcome)
-                    if store_key and store_key == call.cache_key(store=True):
+                    if store_key and store_key == await anyio.to_thread.run_sync(
+                        call.cache_key, True
+                    ):
                         self.cache.put(store_key, data, 60)
                 if isinstance(data, dict):
                     self.confirm(call.task.task_id, tool, data)

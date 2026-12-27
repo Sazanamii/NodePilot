@@ -1,6 +1,5 @@
 from typing import Any, Literal, get_args
 
-from ...runtime.execution.guard import before_submit
 from ..canvas_bridge.client import _command, _read, backup_canvas
 from .tracking import start_batch, save
 from ..errors import WorkflowError
@@ -66,7 +65,6 @@ def batch_generate_comfyui(tab: str, base_hash: str, batch_count: int, batch_siz
                         backup_id=view["backup_id"], sampler_ids=targets)
     view["batch_id"] = batch["batch_id"]
     try:
-        before_submit("canvas", batch_id=batch["batch_id"])
         reply = _command(action="queue", tab=tab, token=source["token"], canvas=candidate.canvas,
                          count=batch_count, batch_id=batch["batch_id"])
     except WorkflowError as exc:

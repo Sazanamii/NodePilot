@@ -34,6 +34,7 @@ class Action(Record):
     action_id: str = Field(min_length=1)
     tool: str
     origin: Literal["requested", "automatic", "internal"]
+    parent_reservation: str | None = None
     arguments_fingerprint: str | None = None
     # A single operation may consume several resources atomically.
     cost: dict[Resource, NonNegativeInt] = Field(default_factory=dict)

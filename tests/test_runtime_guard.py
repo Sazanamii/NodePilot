@@ -134,3 +134,14 @@ class Boundaries(unittest.IsolatedAsyncioTestCase):
         self.server.gpu_meter.estimate = lambda *_: None
         with self.assertRaisesRegex(Exception, "gpu_estimate_unknown"):
             await self.server.call_tool("submit_comfyui_workflow", {})
+
+    def test_missing_or_duplicate_batch_round(self):
+        from nodepilot.runtime.execution.outcomes import confirmation
+
+        job = {"state": "success", "prompt_id": "p"}
+        for jobs in ([job], [job, job], [job, {"state": "success"}]):
+            self.assertIsNone(
+                confirmation(
+                    "get_comfyui_batch_status", {"batch_id": "batch", "requested": 2, "jobs": jobs}
+                )
+            )

@@ -93,7 +93,9 @@ def confirmation(tool, data):
         batch_id, jobs = data.get("batch_id"), data.get("jobs")
         if not isinstance(batch_id, str) or not batch_id or not isinstance(jobs, list) or not jobs:
             return None
-        if data.get("untracked", 0) not in (0, None):
+        if data.get("untracked", 0) not in (0, None) or data.get("requested", len(jobs)) != len(
+            jobs
+        ):
             return None
         states = [job.get("state") if isinstance(job, dict) else None for job in jobs]
         if any(state not in TERMINAL_STATES for state in states):
@@ -107,6 +109,10 @@ def confirmation(tool, data):
         prompt_ids = tuple(
             job["prompt_id"] for job in jobs if isinstance(job.get("prompt_id"), str)
         )
+        if len(set(prompt_ids)) != len(prompt_ids) or any(
+            not job.get("prompt_id") and job["state"] != "rejected" for job in jobs
+        ):
+            return None
         return Outcome(state=state, batch_id=batch_id, prompt_ids=prompt_ids)
     if tool == "get_lora_job":
         job_id, state = data.get("job_id"), data.get("state")

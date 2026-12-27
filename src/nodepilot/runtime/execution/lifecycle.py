@@ -25,6 +25,7 @@ class Execution:
             tool=self.tool,
             arguments_fingerprint=self.fingerprint,
             origin=origin,
+            parent_reservation=self.reserved[1].reservation_id if self.reserved else None,
             cost=cost,
         )
         history = None

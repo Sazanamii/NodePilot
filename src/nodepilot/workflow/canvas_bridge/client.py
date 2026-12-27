@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 
+from ...runtime.execution.guard import before_submit
 from ..errors import WorkflowError
 from ..workflow_editor import NodeRegistry, Operation
 from ..workflow_editor.patch import prepare_patch
@@ -28,6 +29,8 @@ def _command(**body):
         raise WorkflowError("画布桥接仅支持本机 ComfyUI")
     request = urllib.request.Request(url + "/nodepilot/canvas", json.dumps(body, allow_nan=False).encode(),
                                      {"Content-Type": "application/json", "X-NodePilot": "1"})
+    if body["action"] == "queue":
+        before_submit("canvas", batch_id=body.get("batch_id"))
     try:
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         with opener.open(request, timeout=125 if body["action"] == "queue" else 12) as response:

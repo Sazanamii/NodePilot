@@ -37,6 +37,13 @@ class SQLiteLedger:
                 task TEXT, action TEXT, fingerprint TEXT, reservation TEXT UNIQUE,
                 planned TEXT, charged TEXT, final INTEGER DEFAULT 0, receipt TEXT,
                 PRIMARY KEY(task, action))""")
+            if "parent" not in {row[1] for row in db.execute("PRAGMA table_info(actions)")}:
+                db.execute("ALTER TABLE actions ADD COLUMN parent TEXT")
+                # Older adapters derived child IDs from the parent's action key.
+                db.execute("""UPDATE actions AS child SET parent=(
+                    SELECT reservation FROM actions AS root WHERE root.task=child.task
+                    AND root.action=substr(child.action,1,instr(child.action,':')) || 'execute')
+                    WHERE child.action GLOB '*:sample-[0-9]*'""")
 
     @contextmanager
     def _transaction(self):
@@ -67,7 +74,11 @@ class SQLiteLedger:
             return self._remaining(db, task_id)
 
     def reserve(self, task: Task, action: Action) -> Decision:
-        payload = [task.workflow_revision, task.requested_images, action.model_dump()]
+        payload = [
+            task.workflow_revision,
+            task.requested_images,
+            action.model_dump(exclude={"parent_reservation"}),
+        ]
         fingerprint = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
         with self._transaction() as db:
             previous = db.execute(
@@ -89,12 +100,28 @@ class SQLiteLedger:
             for key, amount in action.cost.items():
                 if amount > left[key]:
                     return Decision(status="deny", reason=f"exhausted:{key}")
+            if (
+                action.parent_reservation
+                and not db.execute(
+                    "SELECT 1 FROM actions WHERE task=? AND reservation=? AND final=0",
+                    (task.task_id, action.parent_reservation),
+                ).fetchone()
+            ):
+                return Decision(status="deny", reason="inactive_parent")
             rid = uuid.uuid4().hex
             planned = json.dumps(action.cost, sort_keys=True)
             db.execute(
-                """INSERT INTO actions(task,action,fingerprint,reservation,planned,charged)
-                          VALUES (?,?,?,?,?,?)""",
-                (task.task_id, action.action_id, fingerprint, rid, planned, planned),
+                """INSERT INTO actions(task,action,fingerprint,reservation,planned,charged,parent)
+                          VALUES (?,?,?,?,?,?,?)""",
+                (
+                    task.task_id,
+                    action.action_id,
+                    fingerprint,
+                    rid,
+                    planned,
+                    planned,
+                    action.parent_reservation,
+                ),
             )
             return Decision(status="allow", reason="reserved", reservation_id=rid)
 
@@ -116,9 +143,7 @@ class SQLiteLedger:
         with self._transaction() as db:
             rows = db.execute(
                 "SELECT final, receipt FROM actions WHERE task=? AND reservation IS NOT ? "
-                "AND NOT (final=1 AND action GLOB '*:sample-[0-9]*' AND EXISTS ("
-                "SELECT 1 FROM actions parent WHERE parent.task=actions.task AND "
-                "parent.action=substr(actions.action,1,instr(actions.action,':')) || 'execute')) "
+                "AND (final=0 OR parent IS NULL) "
                 "ORDER BY rowid",
                 (task_id, exclude),
             ).fetchall()

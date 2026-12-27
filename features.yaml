@@ -22,8 +22,8 @@ features:
   image_quality:
     enabled: true
     python_check: true
-    vision_review: false  # 开启后仍须在调用时指定 use_vision=true 才会发送缩略图
+    vision_review: true  # 开启后仍须在调用时指定 use_vision=true 才会发送缩略图
 
   optimization:
-    enabled: false        # 单独开启可读取历史
-    auto_regenerate: false  # 还需要 execution 和上面三个图像开关
+    enabled: true        # 单独开启可读取历史
+    auto_regenerate: true  # 还需要 execution 和上面三个图像开关

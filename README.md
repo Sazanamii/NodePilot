@@ -4,7 +4,7 @@
 
 ## 按需启用 MCP 工具
 
-编辑 [features.yaml](features.yaml) 后重启 NodePilot MCP 服务，并让客户端刷新工具列表或新建会话。默认保留 Python 本地检测，关闭视觉审查与自动迭代。关闭的工具不会注册，Agent 也不能通过 MCP 直接调用它们。
+编辑 [features.yaml](features.yaml) 后重启 NodePilot MCP 服务，并让客户端刷新工具列表或新建会话。仓库的 features.yaml 已开启全部工具，包括视觉审查与自动迭代。关闭的工具不会注册，Agent 也不能通过 MCP 直接调用它们。
 
 | 配置项 | 控制的 MCP 工具 |
 | --- | --- |
@@ -22,7 +22,7 @@
 | optimization.enabled | 优化历史查询和自动迭代总开关 |
 | optimization.auto_regenerate | 允许注册自动迭代工具 optimize_comfyui_workflow |
 
-只需本地检查时，保留默认值即可。完全关闭图片检查时把 image_quality.enabled 设为 false。若只需读取历史，可以单独开启 optimization.enabled。自动迭代需同时开启 optimization 的两个开关、image_quality 的三个开关和 execution。即使注册了自动迭代工具，仍需调用时传入 execute=true 和 use_vision=true。视觉审查只有在 use_vision=true 时才会请求模型看图。关闭视觉审查不影响文字规划和连线决策的模型调用。
+只需本地检查时，关闭 image_quality.vision_review 和 optimization 的两个开关。完全关闭图片检查时把 image_quality.enabled 设为 false。若只需读取历史，可以单独开启 optimization.enabled。自动迭代需同时开启 optimization 的两个开关、image_quality 的三个开关和 execution。即使注册了自动迭代工具，仍需调用时传入 execute=true 和 use_vision=true。视觉审查只有在 use_vision=true 时才会请求模型看图。关闭视觉审查不影响文字规划和连线决策的模型调用。
 
 配置按 NODEPILOT_FEATURES_PATH 环境变量、服务工作目录的 features.yaml、源码项目根目录、安装包默认配置的顺序查找，使用第一份匹配文件。建议在 MCP 客户端的 env 中指定绝对路径，避免启动目录变化导致加载错误。配置文件必须包含 features 映射，未指定字段使用默认值。请使用不带引号的 true 或 false。指定路径不存在、键重复或拼写错误时服务拒绝启动。
 

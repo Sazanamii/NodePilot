@@ -56,6 +56,8 @@ def compose_sdxl_workflow(
     refine_user_params: dict[str, Any] | None = None,
     preview: bool = False,
     pose: Pose | None = None,
+    two_pass: bool = False,
+    upscale_method: str | None = None,
 ) -> dict[str, Any]:
     """Build a new SDXL UI graph from a subject and optional independent effects.
 
@@ -66,6 +68,8 @@ def compose_sdxl_workflow(
     maps bypass detection. Use a compatible OpenPose ControlNet filename. Detail
     controls sharpening. background_top confines extra conditioning to the upper
     45% of the scene. refine_scale > 1 adds a second latent pass (up to 2x).
+    Prefer two_pass=true for detailed output. It uses the configured scale when
+    refine_scale is omitted. Inspect the decoded result before adding local repair.
     Set preview=True for in-memory validation only. Omit seed to leave a draft. Never submits a job.
     Sampling defaults come from presets.yaml. Put suggested steps, cfg,
     sampler_name, scheduler and denoise in agent_params. Reserve user_params
@@ -82,10 +86,20 @@ def compose_sdxl_workflow(
         raise WorkflowError("姿态控制需要同时指定 pose_image 和 pose_model")
     if not 0 <= detail <= 5 or not 0 <= brightness <= 2:
         raise WorkflowError("detail 范围为 0–5，brightness 范围为 0–2")
+    config = load_presets(presets_path)
+    defaults = config.get("strategy", {}).get("modes", {}).get("two_pass", {})
+    if two_pass and refine_scale == 1:
+        refine_scale = defaults.get("scale", 1.25)
+        if type(refine_scale) not in (float, int) or not 1 < refine_scale <= 2:
+            raise WorkflowError("Invalid two_pass.scale")
+    if upscale_method and refine_scale == 1:
+        raise WorkflowError("upscale_method requires two_pass or refine_scale > 1")
     if not 1 <= refine_scale <= 2:
         raise WorkflowError("refine_scale 范围为 1–2")
+    if refine_scale > 1 and refine_preset is None:
+        refine_preset = defaults.get("baseline_preset")
     sampling = resolve_sampling(
-        load_presets(presets_path), guided=bool(pose_image), two_pass=refine_scale > 1,
+        config, guided=bool(pose_image), two_pass=refine_scale > 1,
         preset=preset, agent_params=agent_params, user_params=user_params,
         refine_preset=refine_preset, refine_agent_params=refine_agent_params,
         refine_user_params=refine_user_params,
@@ -120,6 +134,7 @@ def compose_sdxl_workflow(
         positive = add("scene_combine", "ConditioningCombine", column + 1,
                        conditioning_1=positive, conditioning_2=region)
         column += 2
+    refine_positive, refine_negative = positive, negative_cond
     if pose_image:
         image = add("pose_image", "LoadImage", 0, image=pose_image)
         guide = image if generated_map(pose_image) else add("pose", "OpenposePreprocessor", 1, image=image)
@@ -132,11 +147,14 @@ def compose_sdxl_workflow(
     samples = add("sampler", "KSampler", column, model=model, positive=positive,
                   negative=negative_cond, latent_image=latent, **sampling["sampler"]["values"])
     if refine_scale > 1:
+        method = upscale_method or defaults.get("upscale_method", "nearest-exact")
         scaled = add("upscale", "LatentUpscaleBy", column + 1, samples=samples,
-                     upscale_method="bislerp", scale_by=refine_scale)
+                     upscale_method=method,
+                     scale_by=refine_scale)
+        sampling["upscale"] = dict(upscale_method=method, scale_by=refine_scale)
         column += 2
-        samples = add("refine", "KSampler", column, model=model, positive=positive,
-                      negative=negative_cond, latent_image=scaled, **sampling["refine"]["values"])
+        samples = add("refine", "KSampler", column, model=model, positive=refine_positive,
+                      negative=refine_negative, latent_image=scaled, **sampling["refine"]["values"])
     image = add("decode", "VAEDecode", column + 1, samples=samples, vae=vae)
     column += 2
     if brightness != 1.0:

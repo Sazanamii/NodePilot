@@ -39,7 +39,7 @@ async def plan_comfyui_workflow(
                         "pose coordinates including fingers, set use_pose=true. Use normalized [x,y] "
                         "from top left. Only omit pose for an explicit reference photo or no pose. "
                         "Use use_lora for a requested LoRA. detail is sharpening, brightness is a factor, "
-                        "refine_scale > 1 adds latent refinement. background_top affects top 45%. "
+                        "Prefer two_pass=true for detailed or high quality requests. Leave refine_scale at 1 for configured scale. Only add local repair after reviewing an output. background_top affects top 45%. "
                         "agent_params may contain steps, cfg, sampler_name, scheduler, denoise. "
                         "In asset_hints include only asset name keywords explicitly stated in goal. "
                         "Never invent names. Leave unspecified sampling at preset defaults. Report unsupported features "

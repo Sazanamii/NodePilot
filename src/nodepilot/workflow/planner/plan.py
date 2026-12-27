@@ -24,6 +24,7 @@ class Intent(BaseModel):
     lora_strength: float = 0.8
     detail: float = Field(default=0, ge=0, le=5)
     brightness: float = Field(default=1, ge=0, le=2)
+    two_pass: bool = False
     refine_scale: float = Field(default=1, ge=1, le=2)
     agent_params: dict[str, int | float | str] = Field(default_factory=dict)
     asset_hints: dict[Literal["checkpoint", "lora", "pose_model", "pose_image"], str] = Field(default_factory=dict)

@@ -62,7 +62,7 @@ def validate_comfyui_workflow(
     refresh_schema: bool = False,
     object_info_path: str | None = None,
 ) -> dict[str, Any]:
-    """Check UI validity and submission blockers. Inspect can_submit, output_nodes, warnings and optional linework_advice (non-blocking)."""
+    """交付或提交前校验工作流。Check UI validity and submission blockers. Inspect can_submit, output_nodes, warnings and optional linework_advice (non-blocking)."""
     return validate_workflow(workflow_path, object_info_path, refresh_schema)
 
 
@@ -78,7 +78,7 @@ def apply_comfyui_workflow_patch(
     draft: bool = False,
     auto_layout: bool = False,
 ) -> dict[str, Any]:
-    """Edit draggable ComfyUI 0.4 JSON. Use create=true for a new workflow_path.
+    """新建或修改工作流、增删节点、设置参数和连线。Edit draggable ComfyUI 0.4 JSON. Use create=true for a new workflow_path.
     For custom designs plan_comfyui_workflow(graph=...) can supply validated operations.
     auto_layout=true arranges and groups a new canvas, replacing any supplied positions.
     For creation use a bare filename like portrait.json for ComfyUI's workflows

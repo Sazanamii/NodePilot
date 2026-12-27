@@ -16,7 +16,7 @@ from .diagnostics import execution_errors, submission_errors
 def submit_workflow(workflow_path: str, base_hash: str | None = None,
                     object_info_path: str | None = None, lock_path: str | None = None,
                     root: str | None = None) -> dict[str, Any]:
-    """Validate and enqueue a trusted UI workflow once. May run GPU computations
+    """用户要求实际跑图时提交已校验的工作流。Validate and enqueue a trusted UI workflow once. May run GPU computations
     or write outputs. Pass base_hash to submit only the reviewed revision.
     Optional lock_path requires a full dependency match, including asset hashes.
     Uses a refreshed schema unless object_info_path is supplied. Set root for local files.

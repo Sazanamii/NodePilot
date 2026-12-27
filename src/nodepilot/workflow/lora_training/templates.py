@@ -72,7 +72,7 @@ def training_steps(template: str) -> int:
 
 
 def plan_lora_training(template: str, output_name: str) -> dict[str, Any]:
-    """Preview a local sd-scripts run. Use a fresh weight basename without extension."""
+    """规划本地脚本训练 LoRA。Preview a local sd-scripts run. Use a fresh weight basename without extension."""
     if not re.fullmatch(r"[\w-]{1,100}", output_name) or re.fullmatch(
         r"CON|PRN|AUX|NUL|(?:COM|LPT)[1-9]", output_name, re.I
     ):

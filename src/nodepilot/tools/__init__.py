@@ -1,12 +1,13 @@
 from mcp.server.fastmcp import FastMCP
 
-from . import batch, dependencies, editor, execution, inventory, planner, quality, supervisor, training
+from . import discovery, batch, dependencies, editor, execution, inventory, planner, quality, supervisor, training
 from ..workflow import experiments, diagnostics, layout, resources, model_capabilities, experience, subgraphs
 from .features import Features, load_features
 
 
 def register_tools(mcp: FastMCP, settings: Features | None = None) -> None:
     settings = settings if settings is not None else load_features()
+    discovery.register(mcp)
     runs = settings.execution and settings.workflow_editor and settings.experiments
     metrics = settings.image_quality.enabled and settings.image_quality.python_check
     groups = (

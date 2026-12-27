@@ -14,7 +14,7 @@ def probe_comfyui_workflow(workflow_path: str, node_ids: list[str], seed: int = 
                            save_latent: bool = False, execute: bool = False,
                            vae_id: str | None = None, slots: dict[str, int] | None = None,
                            base_hash: str | None = None, object_info_path: str | None = None) -> dict[str, Any]:
-    """Preview selected LATENT or IMAGE outputs on a pruned in-memory canvas.
+    """分阶段排查模糊和伪影，查看中间节点。Preview selected LATENT or IMAGE outputs on a pruned in-memory canvas.
     execute=true queues one trusted graph. Use get_comfyui_job with prompt_id,
     matching output IDs to stages. Set vae_id for ambiguous decoder sources.
     Forces literal sampler seeds and standard latent batch sizes. Never edits the source.

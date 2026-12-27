@@ -20,7 +20,7 @@ async def plan_comfyui_workflow(
     user_params: dict[str, Any] | None = None, object_info_path: str | None = None,
     auto_match: bool = False, graph: GraphDesign | None = None,
 ) -> dict[str, Any]:
-    """Plan a new SDXL canvas without saving or submitting. Without intent, share goal
+    """工作流规划、自由搭建、多分支与特殊后处理。Plan a new SDXL canvas without saving or submitting. Without intent, share goal
     with MCP sampling. Otherwise use the caller's structured intent directly.
     For a requested pose encode intent.pose keypoints, including fingers.
     Enable auto_match to resolve missing assets from local loader options.

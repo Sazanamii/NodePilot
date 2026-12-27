@@ -67,7 +67,7 @@ def compose_sdxl_workflow(
     width: int | None = None,
     height: int | None = None,
 ) -> dict[str, Any]:
-    """Build a new SDXL UI graph from a subject and optional independent effects.
+    """搭建 ComfyUI 动漫或 SDXL 文生图工作流，仅保存 JSON。Build a new SDXL UI graph from a subject and optional independent effects.
 
     For arbitrary topology use plan_comfyui_workflow with graph instead.
     Use a bare workflow_path such as portrait.json to save in ComfyUI's

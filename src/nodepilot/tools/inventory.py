@@ -11,7 +11,7 @@ def get_comfyui_inventory(
     keyword: str | None = None,
     refresh: bool = False,
 ) -> dict[str, Any]:
-    """Use this tool whenever the user asks about the local ComfyUI environment,
+    """查询本地模型、插件、LoRA 和生成建议。Use this tool whenever the user asks about the local ComfyUI environment,
     installed custom nodes or plugins, base models/checkpoints, LoRAs, controlnet, upscale_models, vae and embeddings.
     model_status describes unfiltered local directories even with a keyword.
     For custom wiring and effects use plan_comfyui_workflow with graph.

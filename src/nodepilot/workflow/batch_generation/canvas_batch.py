@@ -15,7 +15,7 @@ def batch_generate_comfyui(tab: str, base_hash: str, batch_count: int, batch_siz
                            seed_mode: SeedMode = "randomize", execute: bool = False,
                            object_info_path: str | None = None,
                            execution_mode: Literal["canvas"] = "canvas") -> dict[str, Any]:
-    """Preview native queue rounds on a visible tab from get_comfyui_canvas.
+    """批量生成、多轮排队、每轮多张。Preview native queue rounds on a visible tab from get_comfyui_canvas.
     Only execute=true changes the canvas and queues jobs. Sets the single empty latent
     batch size and all standard sampler seed controls. Counts indicate admission only.
     Never automatically retry a partial or unknown result. Check ComfyUI first.

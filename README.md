@@ -2,6 +2,14 @@
 
 通过 CLI 或 MCP 查询本地 ComfyUI 环境、搭建 UI 画布、启动独立 LoRA 训练、提交任务并查询结果。环境清单仅扫描文件。执行任务需要已启动的 ComfyUI。
 
+## Agent 调用入口
+
+在工作区或 NodePilot 仓库根目录启动 Agent。Codex 与 Kimi Code 的项目指导见 AGENTS.md，Claude Code 见 CLAUDE.md。MCP 初始化同时返回服务指导。重启 MCP 并让客户端刷新工具列表后，在新会话中测试。
+
+任务明确时直接调用对应工具。不确定从哪里开始时，调用 `nodepilot_start`，例如传入 `{"goal":"搭建一个带柔光混合分支的动漫工作流","build_only":true}`。创建任务已包含本地库存，按需通过 keyword 过滤。返回的 next_tool 和 steps 只推荐启用的工具，不自动执行操作。build_only 在这里约束推荐，调用方仍需遵守用户的执行范围。该入口使用本地关键词判断，无需额外模型调用。
+
+对比客户端时记录 version、schema_id、tool_count 和实际首个工具名。相同版本、功能开关和依赖环境下应看到相同的工具签名。看不到 nodepilot_start 或规划接口缺少 graph 时检查启动路径并重连。客户端是否加载指导和首选工具取决于客户端及所用模型，服务端只能观察到发往本服务的请求。
+
 ## 按需启用 MCP 工具
 
 编辑 [features.yaml](features.yaml) 后重启 NodePilot MCP 服务，并让客户端刷新工具列表或新建会话。仓库的 features.yaml 已开启全部工具，包括视觉审查与自动迭代。关闭的工具不会注册，Agent 也不能通过 MCP 直接调用它们。

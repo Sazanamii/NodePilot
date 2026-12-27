@@ -129,7 +129,9 @@ class RuntimeMCP(FastMCP):
     """Single local stdio workspace per process. Use plain FastMCP for off."""
 
     def __init__(self, settings, root: Path, *, gpu_meter: GpuMeter | None = None):
-        super().__init__("nodepilot")
+        from .discovery import INSTRUCTIONS
+
+        super().__init__("nodepilot", instructions=INSTRUCTIONS)
         self.settings = settings
         self.gpu_meter = gpu_meter
         self.names = set()

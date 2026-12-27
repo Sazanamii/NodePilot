@@ -12,7 +12,7 @@ from ..workflow.pose.maps import Pose, save_pose
 
 
 async def generate_comfyui_pose(ctx: Context, description: str, pose: Pose | None = None) -> dict[str, Any]:
-    """Draw a requested pose in ComfyUI input. As the calling agent, encode the user's
+    """绘制人物姿态骨架、手势和手指关键点。Draw a requested pose in ComfyUI input. As the calling agent, encode the user's
     description into normalized pose coordinates, including fingers for gestures.
     Omit pose only for MCP sampling. Pass returned pose to compose_sdxl_workflow
     with pose_model, or use pose_image with preprocessor=none for insertion.

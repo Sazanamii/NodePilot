@@ -29,6 +29,8 @@ class Coordinator:
             return Decision(status="allow", reason="off")
         proposal = self.policy.evaluate(task, action)
         if proposal.status == "allow" and action.origin == "automatic":
+            if not history and self.ledger is not None:
+                history = self.ledger.outcomes(task.task_id)
             proposal = self.stopping.evaluate(task, history)
         if self.settings.rollout == "observe":
             return Decision(status="allow", reason=f"observe:{proposal.status}:{proposal.reason}")

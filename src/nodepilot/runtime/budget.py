@@ -107,6 +107,20 @@ class SQLiteLedger:
             ).fetchone()
             return Settlement.model_validate_json(row[0]) if row and row[0] else None
 
+    def outcomes(self, task_id: str) -> tuple[Outcome, ...]:
+        """Return recorded outcomes in reservation order; unresolved holds stay unknown."""
+        with self._transaction() as db:
+            rows = db.execute(
+                "SELECT final, receipt FROM actions WHERE task=? ORDER BY rowid", (task_id,)
+            ).fetchall()
+        result = []
+        for row in rows:
+            if row["receipt"]:
+                result.append(Settlement.model_validate_json(row["receipt"]).outcome)
+            elif not row["final"]:
+                result.append(Outcome(state="unknown"))
+        return tuple(result)
+
     def reconcile_unknown(self, task_id: str, outcome: Outcome) -> int:
         """Confirm unknown holds for this task using matching terminal business IDs.
 

@@ -7,6 +7,7 @@ from threading import Thread
 from typing import Any
 from uuid import uuid4
 
+from ...runtime.execution.guard import before_submit
 from .templates import plan_lora_training
 
 
@@ -29,6 +30,10 @@ def start_lora_training(template: str, output_name: str) -> dict[str, Any]:
         directory.mkdir()
         (directory / "plan.json").write_text(json.dumps(plan), encoding="utf8")
         with (directory / "train.log").open("wb") as log:
+            command = plan["command"]
+            before_submit("training", job_id=job_id,
+                          steps=int(command[command.index("--max_train_steps") + 1])
+                          if "--max_train_steps" in command else None)
             process = subprocess.Popen(
                 [sys.executable, str(Path(__file__).with_name("worker.py")), str(directory), json.dumps(plan)],
                 stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,

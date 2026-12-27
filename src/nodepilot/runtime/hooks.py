@@ -26,7 +26,8 @@ async def sample(session, **kwargs):
         return await session.create_message(**kwargs)
     images = sum(image_count(getattr(m, "content", None)) for m in kwargs["messages"])
     cost = {"llm_decisions": 1, "vision_reviews": images}
-    action, decision = scope.reserve(f"sample-{scope.llm}", cost)
+    origin = "automatic" if scope.tool == "optimize_comfyui_workflow" else "internal"
+    action, decision = scope.reserve(f"sample-{scope.llm}", cost, origin=origin)
     scope.llm += 1
     scope.images += images
     try:

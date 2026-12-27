@@ -4,6 +4,7 @@ from typing import Protocol
 
 from .config import RuntimeSettings
 from .contracts import Action, Decision, Mode, Task
+from .execution.cost import KINDS
 
 
 class Policy(Protocol):
@@ -35,28 +36,20 @@ class RuntimePolicy:
             return Decision(status="deny", reason="disabled_tool")
         if action.tool == "start_lora_training" and action.origin != "requested":
             return Decision(status="deny", reason="training_requires_request")
-        if task.build_only and (
-            action.tool
-            in {
-                "submit_comfyui_workflow",
-                "batch_generate_comfyui",
-                "retry_failed_generations",
-                "probe_comfyui_workflow",
-                "experiment_comfyui_workflow",
-                "start_lora_training",
-                "optimize_comfyui_workflow",
-            }
-            or any(action.cost.get(k) for k in ("probe_runs", "extra_images", "variants"))
+        if (
+            action.origin != "internal"
+            and task.build_only
+            and (
+                action.tool in KINDS
+                or any(action.cost.get(k) for k in ("probe_runs", "extra_images", "variants"))
+            )
         ):
             return Decision(status="deny", reason="build_only")
-        if action.origin == "automatic" and action.tool in {
-            "submit_comfyui_workflow",
-            "batch_generate_comfyui",
-            "retry_failed_generations",
-            "experiment_comfyui_workflow",
-            "probe_comfyui_workflow",
-            "optimize_comfyui_workflow",
-        }:
+        if (
+            action.origin == "automatic"
+            and action.tool in KINDS
+            and not action.cost.get("llm_decisions")
+        ):
             return Decision(status="pending", reason="gpu_limits_required")
         limits = self.settings.modes[task.mode]
         for key, amount in action.cost.items():

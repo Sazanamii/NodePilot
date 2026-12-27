@@ -1,6 +1,7 @@
 from typing import Any
 from uuid import UUID
 
+from ...runtime.execution.guard import before_submit
 from ..dependencies.lock import check_lock
 from ..workflow_editor.health import graph_health
 from ..workflow_editor.validation import validate_document
@@ -35,6 +36,7 @@ def submit_workflow(workflow_path: str, base_hash: str | None = None,
                         warnings=health["warnings"])
         if WorkflowDocument.load(workflow_path).revision != doc.revision:
             raise WorkflowError("Workflow changed during dependency verification")
+    before_submit("prompt")
     return enqueue_document(doc, health["warnings"])
 
 

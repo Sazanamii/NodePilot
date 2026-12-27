@@ -10,8 +10,6 @@ from typing import Protocol
 
 from ..config import RuntimeSettings
 from ..contracts import Action, Decision, Outcome, Settlement, Task
-
-
 from .reconciliation import reconcile_unknown
 
 
@@ -22,7 +20,7 @@ class BudgetLedger(Protocol):
 
     def remaining(self, task_id: str) -> dict[str, int]: ...
 
-    def outcomes(self, task_id: str) -> tuple[Outcome, ...]: ...
+    def outcomes(self, task_id: str, *, exclude: str | None = None) -> tuple[Outcome, ...]: ...
 
 
 class SQLiteLedger:
@@ -112,11 +110,16 @@ class SQLiteLedger:
             ).fetchone()
             return Settlement.model_validate_json(row[0]) if row and row[0] else None
 
-    def outcomes(self, task_id: str) -> tuple[Outcome, ...]:
-        """Return recorded outcomes in reservation order; unresolved holds stay unknown."""
+    def outcomes(self, task_id: str, *, exclude: str | None = None) -> tuple[Outcome, ...]:
+        """Return logical outcomes. Completed nested sampling is accounted by its parent."""
         with self._transaction() as db:
             rows = db.execute(
-                "SELECT final, receipt FROM actions WHERE task=? ORDER BY rowid", (task_id,)
+                "SELECT final, receipt FROM actions WHERE task=? AND reservation IS NOT ? "
+                "AND NOT (final=1 AND action GLOB '*:sample-[0-9]*' AND EXISTS ("
+                "SELECT 1 FROM actions parent WHERE parent.task=actions.task AND "
+                "parent.action=substr(actions.action,1,instr(actions.action,':')) || 'execute')) "
+                "ORDER BY rowid",
+                (task_id, exclude),
             ).fetchall()
         result = []
         for row in rows:

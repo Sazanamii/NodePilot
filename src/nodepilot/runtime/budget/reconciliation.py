@@ -1,4 +1,5 @@
 """Apply terminal evidence only within the owning task and transaction."""
+
 import json
 
 from ..contracts import Outcome, Settlement
@@ -28,19 +29,22 @@ def merge(receipt: Settlement, evidence: Outcome, planned: dict) -> Settlement |
 
     if old.job_id != evidence.job_id or old.batch_id != evidence.batch_id:
         return None
-    updated = old.model_copy(update={
-        "state": evidence.state,
-        "goal_met": evidence.goal_met or old.goal_met,
-        "error_fingerprint": evidence.error_fingerprint or old.error_fingerprint,
-        "prompt_ids": tuple(dict.fromkeys((*old.prompt_ids, *evidence.prompt_ids))),
-    })
+    updated = old.model_copy(
+        update={
+            "state": evidence.state,
+            "goal_met": evidence.goal_met or old.goal_met,
+            "error_fingerprint": evidence.error_fingerprint or old.error_fingerprint,
+            "prompt_ids": tuple(dict.fromkeys((*old.prompt_ids, *evidence.prompt_ids))),
+        }
+    )
     actual = dict(receipt.actual)
     if "variants" in planned:
         if len(updated.prompt_ids) > planned["variants"]:
             return None
         actual["variants"] = max(actual.get("variants", 0), len(updated.prompt_ids))
-    return receipt.model_copy(update={"outcome": updated, "actual": actual,
-                                       "terminal_prompts": states})
+    return receipt.model_copy(
+        update={"outcome": updated, "actual": actual, "terminal_prompts": states}
+    )
 
 
 def reconcile_unknown(db, task_id: str, evidence: Outcome) -> int:
@@ -48,7 +52,8 @@ def reconcile_unknown(db, task_id: str, evidence: Outcome) -> int:
         return 0
     rows = db.execute(
         "SELECT reservation, planned, receipt FROM actions WHERE task=? AND final=0 "
-        "AND receipt IS NOT NULL", (task_id,)
+        "AND receipt IS NOT NULL",
+        (task_id,),
     ).fetchall()
     count = 0
     for row in rows:
@@ -59,8 +64,12 @@ def reconcile_unknown(db, task_id: str, evidence: Outcome) -> int:
         final = updated.outcome.state != "unknown"
         db.execute(
             "UPDATE actions SET charged=?, final=?, receipt=? WHERE reservation=? AND final=0",
-            (json.dumps(updated.actual) if final else row["planned"], final,
-             updated.model_dump_json(), row["reservation"]),
+            (
+                json.dumps(updated.actual) if final else row["planned"],
+                final,
+                updated.model_dump_json(),
+                row["reservation"],
+            ),
         )
         count += int(final)
     return count

@@ -2,11 +2,14 @@ import json
 import os
 import urllib.error
 import urllib.request
+from ...runtime.execution.guard import consume_prompt_permit
 from ..workflow_editor.registry import DEFAULT_COMFYUI_URL
 from ..errors import WorkflowError
 
 
 def _request(path: str, payload: dict | None = None) -> dict:
+    if path == "/prompt" and payload is not None:
+        consume_prompt_permit()
     url = os.environ.get("COMFYUI_URL", DEFAULT_COMFYUI_URL).rstrip("/") + path
     data = json.dumps(payload, allow_nan=False).encode() if payload is not None else None
     request = urllib.request.Request(url, data, {"Content-Type": "application/json"})

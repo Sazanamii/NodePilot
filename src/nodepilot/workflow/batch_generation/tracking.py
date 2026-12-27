@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
 
+from ...runtime.execution.guard import before_submit
 from ..errors import WorkflowError
 from ..execution.client import _request
 from ..execution.diagnostics import execution_errors
@@ -155,6 +156,7 @@ def retry_failed_generations(batch_id: str, execute: bool = False) -> dict:
         new["jobs"].append(attempt)
         save(new)
         try:
+            before_submit("retry", batch_id=new["batch_id"])
             reply = _request("/prompt", dict(prompt=row[2], extra_data={"extra_pnginfo":extra}))
         except WorkflowError as exc:
             attempt["reason"] = str(exc)

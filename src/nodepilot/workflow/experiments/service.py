@@ -3,6 +3,7 @@ from itertools import product
 from uuid import uuid4
 from math import prod
 
+from ...runtime.execution.guard import before_submit
 from ..batch_generation.tracking import ROOT, save, start_batch
 from ..errors import WorkflowError
 from ..execution.jobs import enqueue_document
@@ -78,6 +79,7 @@ def experiment_comfyui_workflow(workflow_path: str, axes: dict[str, list[str | f
         batch["jobs"].append(job)
         save(batch)
         try:
+            before_submit("experiment", batch_id=batch["batch_id"])
             reply = enqueue_document(graph, warnings)
             job.update(state="pending" if reply["submitted"] else "rejected",
                        prompt_id=reply.get("prompt_id"), errors=reply.get("errors", []))

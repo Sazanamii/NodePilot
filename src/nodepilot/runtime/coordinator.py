@@ -24,14 +24,14 @@ class Coordinator:
         if settings.rollout == "enforce" and ledger is None:
             raise ValueError("enforcement requires a ledger")
 
-    def before(self, task: Task, action: Action, history: tuple[Outcome, ...] = ()) -> Decision:
+    def before(self, task: Task, action: Action, history: tuple[Outcome, ...] | None = None) -> Decision:
         if self.settings.rollout == "off":
             return Decision(status="allow", reason="off")
         proposal = self.policy.evaluate(task, action)
         if proposal.status == "allow" and action.origin == "automatic":
-            if not history and self.ledger is not None:
+            if history is None and self.ledger is not None:
                 history = self.ledger.outcomes(task.task_id)
-            proposal = self.stopping.evaluate(task, history)
+            proposal = self.stopping.evaluate(task, history or ())
         if self.settings.rollout == "observe":
             return Decision(status="allow", reason=f"observe:{proposal.status}:{proposal.reason}")
         if proposal.status != "allow":

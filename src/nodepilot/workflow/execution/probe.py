@@ -1,6 +1,7 @@
 from typing import Any
 from uuid import uuid4
 
+from ...runtime.execution.guard import before_submit
 from ..errors import WorkflowError
 from ..workflow_editor import NodeRegistry, WorkflowDocument
 from ..workflow_editor.document import _is_link
@@ -94,6 +95,7 @@ def probe_comfyui_workflow(workflow_path: str, node_ids: list[str], seed: int = 
     view = dict(submitted=False, revision=doc.revision, stages=stages, seed=seed,
                 errors=errors, status="blocked" if errors else "preview")
     if execute and not errors:
+        before_submit("probe", nodes=len(targets))
         view.update(enqueue_document(candidate, health["warnings"]))
         view.update(status="queued" if view["submitted"] else "rejected", revision=doc.revision)
     return view

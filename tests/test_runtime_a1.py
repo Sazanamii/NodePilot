@@ -100,3 +100,27 @@ class BudgetTests(unittest.TestCase):
         self.db.settle(solo, Outcome(state="unknown"))
         self.assertEqual(self.db.reconcile_unknown("task", outcome), 0)
         self.assertEqual(self.db.receipt("task", "solo").outcome.state, "unknown")
+
+    def test_batch_needs_full_confirmation(self):
+        t = task.model_copy(update={"mode": "experiment"})
+        rid = self.db.reserve(t, action("batch", variants=6)).reservation_id
+        self.db.reconcile(rid, Settlement(
+            outcome=Outcome(state="unknown", batch_id="b", prompt_ids=("1", "2")),
+            actual={"variants": 2}))
+        for batch in (None, "b"):
+            evidence = Outcome(state="success", prompt_ids=("1",), batch_id=batch)
+            self.assertEqual(self.db.reconcile_unknown("task", evidence), 0)
+            self.assertEqual(self.db.remaining("task")["variants"], 2)
+        evidence = Outcome(state="success", prompt_ids=("1","2","3"), batch_id="b")
+        self.assertEqual(self.db.reconcile_unknown("task", evidence), 1)
+        self.assertEqual(self.db.remaining("task")["variants"], 5)
+
+    def test_multiple_prompts_survive_restart(self):
+        rid = self.db.reserve(task, action("mixed", llm_decisions=1)).reservation_id
+        self.db.settle(rid, Outcome(state="unknown", prompt_ids=("1","2")))
+        first = Outcome(state="failed", prompt_ids=("1",))
+        self.assertEqual(self.db.reconcile_unknown("task", first), 0)
+        db = ledger(self.path)
+        self.assertEqual(db.remaining("task")["llm_decisions"], 0)
+        self.assertEqual(db.reconcile_unknown("task", Outcome(state="success", prompt_ids=("2",))), 1)
+        self.assertEqual(db.receipt("task", "mixed").outcome.state, "failed")

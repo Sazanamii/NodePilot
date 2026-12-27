@@ -79,6 +79,7 @@ class Settlement(Record):
 
     outcome: Outcome
     actual: dict[Resource, NonNegativeInt]
+    terminal_prompts: dict[str, str] = Field(default_factory=dict)
     submitted_images: NonNegativeInt = 0
     completed_images: NonNegativeInt = 0
     gpu_seconds: float | None = Field(default=None, ge=0, allow_inf_nan=False)

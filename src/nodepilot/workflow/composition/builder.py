@@ -11,6 +11,7 @@ from ..errors import WorkflowError
 from ..pose.maps import Pose, generated_map, save_pose
 from ..parameters import load_presets, resolve_sampling
 from ..parameters.resolver import sampling_profile
+from ..parameters.linework import GUIDE, matches, wants_lines
 from ..parameters.lora import local_guide, strengths
 from ..workflow_editor import apply_workflow_patch
 
@@ -61,6 +62,10 @@ def compose_sdxl_workflow(
     two_pass: bool | None = None,
     upscale_method: str | None = None,
     lora_clip_strength: float | None = None,
+    native_refine: bool | None = None,
+    linework: bool | None = None,
+    width: int | None = None,
+    height: int | None = None,
 ) -> dict[str, Any]:
     """Build a new SDXL UI graph from a subject and optional independent effects.
 
@@ -73,6 +78,12 @@ def compose_sdxl_workflow(
     maps bypass detection. Use a compatible OpenPose ControlNet filename. Detail
     controls sharpening. background_top confines extra conditioning to the upper
     45% of the scene. refine_scale > 1 adds a second latent pass (up to 2x).
+    For crisp anime lines set linework=True. On Animagine Opt prefer native_refine
+    at target size (tested 1152x1728). Explicit scaling keeps the requested scale.
+    Use linework=False for soft painting or strict texture preservation.
+    Set width and height together for the initial canvas, or use pose dimensions.
+    native_refine=True passes the original latent directly to a second sampler
+    at the same resolution. Do not combine with scaling or two_pass=False.
     Omit two_pass for checkpoint defaults. Animagine XL 4.0 Opt defaults to two passes,
     36 steps, CFG 5.5, dpmpp_3m_sde_gpu and sgm_uniform first. Set false for single pass.
     Explicit user_params override the profile. Agent suggestions do not replace it when
@@ -97,9 +108,24 @@ def compose_sdxl_workflow(
     config = load_presets(presets_path)
     defaults = config.get("strategy", {}).get("modes", {}).get("two_pass", {})
     profile = sampling_profile(config, checkpoint)
+    if (width is None) != (height is None):
+        raise WorkflowError("Provide width and height together")
+    if width is not None:
+        if any(type(v) is not int or v % 8 or v < 16 for v in (width, height)):
+            raise WorkflowError("Canvas dimensions must be multiples of 8 and at least 16")
+        if pose and (width, height) != (pose.width, pose.height):
+            raise WorkflowError("Canvas dimensions must match the generated pose")
+    else:
+        width, height = (pose.width, pose.height) if pose else (1024, 1024)
+    lines = wants_lines(subject, linework)
     if two_pass is None:
-        two_pass = profile.get("two_pass", False)
-    if two_pass and refine_scale == 1:
+        two_pass = native_refine or profile.get("two_pass", False)
+    if native_refine is None:
+        native_refine = bool(lines and profile.get("native_refine") and two_pass
+                             and refine_scale == 1 and not upscale_method)
+    if native_refine and (two_pass is False or refine_scale != 1 or upscale_method):
+        raise WorkflowError("native_refine requires two passes without upscaling")
+    if two_pass and not native_refine and refine_scale == 1:
         refine_scale = profile.get("scale", defaults.get("scale", 1.25))
         if type(refine_scale) not in (float, int) or not 1 < refine_scale <= 2:
             raise WorkflowError("Invalid two_pass.scale")
@@ -107,14 +133,26 @@ def compose_sdxl_workflow(
         raise WorkflowError("upscale_method requires two_pass or refine_scale > 1")
     if not 1 <= refine_scale <= 2:
         raise WorkflowError("refine_scale 范围为 1–2")
-    if refine_scale > 1 and refine_preset is None and not profile.get("refine"):
+    second_pass = native_refine or refine_scale > 1
+    if second_pass and refine_preset is None and not profile.get("refine"):
         refine_preset = defaults.get("baseline_preset")
+    method = upscale_method or defaults.get("upscale_method", "nearest-exact")
+    refinement_profile = "refine"
+    if native_refine:
+        refinement_profile = "native_refine"
+    elif lines and method == "nearest-exact" and refine_scale >= 1.5:
+        refinement_profile = "upscale_lines"
     sampling = resolve_sampling(
-        config, checkpoint=checkpoint, guided=bool(pose_image), two_pass=refine_scale > 1,
+        config, checkpoint=checkpoint, guided=bool(pose_image), two_pass=second_pass,
         preset=preset, agent_params=agent_params, user_params=user_params,
         refine_preset=refine_preset, refine_agent_params=refine_agent_params,
-        refine_user_params=refine_user_params,
+        refine_user_params=refine_user_params, refinement_profile=refinement_profile,
     )
+    if matches(checkpoint):
+        sampling["linework"] = dict(
+            guide=GUIDE, initial_size=[width, height], enabled=lines,
+            mode="native_refine" if native_refine else "upscale" if second_pass else "single",
+        )
     graph = Graph()
     add = graph.add
     model = add("checkpoint", "CheckpointLoaderSimple", 0, ckpt_name=checkpoint)
@@ -137,8 +175,7 @@ def compose_sdxl_workflow(
     column = max(column, 2 if lora else 1)
     positive = add("positive", "CLIPTextEncode", column, clip=clip, text=text)
     negative_cond = add("negative", "CLIPTextEncode", column, clip=clip, text=negative)
-    latent = add("latent", "EmptyLatentImage", column, width=pose.width if pose else 1024,
-                 height=pose.height if pose else 1024, batch_size=1)
+    latent = add("latent", "EmptyLatentImage", column, width=width, height=height, batch_size=1)
     column += 1
     if background_top.strip():
         background = add("background", "CLIPTextEncode", column - 1,
@@ -160,13 +197,16 @@ def compose_sdxl_workflow(
         column += 1
     samples = add("sampler", "KSampler", column, model=model, positive=positive,
                   negative=negative_cond, latent_image=latent, **sampling["sampler"]["values"])
+    scaled = samples
     if refine_scale > 1:
-        method = upscale_method or defaults.get("upscale_method", "nearest-exact")
         scaled = add("upscale", "LatentUpscaleBy", column + 1, samples=samples,
                      upscale_method=method,
                      scale_by=refine_scale)
         sampling["upscale"] = dict(upscale_method=method, scale_by=refine_scale)
         column += 2
+    if native_refine:
+        column += 1
+    if second_pass:
         samples = add("refine", "KSampler", column, model=model, positive=refine_positive,
                       negative=refine_negative, latent_image=scaled, **sampling["refine"]["values"])
     image = add("decode", "VAEDecode", column + 1, samples=samples, vae=vae)

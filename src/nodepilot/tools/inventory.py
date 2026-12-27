@@ -3,6 +3,7 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 
 from ..workflow.comfyui_info import query_comfyui_info
+from ..workflow.parameters.linework import GUIDE, matches
 from ..workflow.parameters.lora import with_lora_settings
 
 
@@ -13,6 +14,7 @@ def get_comfyui_inventory(
     """Use this tool whenever the user asks about the local ComfyUI environment,
     installed custom nodes or plugins, base models/checkpoints, LoRAs, controlnet, upscale_models, vae and embeddings.
     model_status describes unfiltered local directories even with a keyword.
+    See linework_guide for local anime outline settings and tradeoffs.
     For known LoRAs, lora_settings gives tested model/CLIP pairs for one checkpoint.
     Omit both strengths to use these in compose or insert. Use inspect_sdxl_compatibility
     with a keyword for training metadata and notes. Candidate triggers are optional.
@@ -25,6 +27,8 @@ def get_comfyui_inventory(
         detail="compact",
         keyword=keyword,
     )
+    if any(matches(name) for name in result.get("models", {}).get("base_models", [])):
+        result = dict(result, linework_guide=GUIDE)
     return with_lora_settings(result, refresh=refresh)
 
 

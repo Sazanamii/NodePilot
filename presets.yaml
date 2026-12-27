@@ -55,6 +55,8 @@ sampling:
     animagine-xl-4.0-opt.safetensors:
       first: animagine_f
       refine: animagine_detail
+      native_refine: animagine_native_lines
+      upscale_lines: animagine_upscale_lines
       two_pass: true
       scale: 1.5
   presets:
@@ -64,6 +66,19 @@ sampling:
       sampler_name: dpmpp_3m_sde_gpu
       scheduler: sgm_uniform
       denoise: 1.0
+    # 本机单种子对照 line-52962c5。两种流程独立调节。
+    animagine_native_lines:
+      steps: 26
+      cfg: 5.0
+      sampler_name: dpmpp_3m_sde_gpu
+      scheduler: sgm_uniform
+      denoise: 0.32
+    animagine_upscale_lines:
+      steps: 26
+      cfg: 5.0
+      sampler_name: dpmpp_3m_sde_gpu
+      scheduler: sgm_uniform
+      denoise: 0.50
     animagine_detail:
       steps: 26
       cfg: 4.5

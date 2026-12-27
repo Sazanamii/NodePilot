@@ -39,3 +39,7 @@
 ## 本机 LoRA 强度
 
 参见 [LoRA 设置和对照记录](docs/lora-guide.md)。规划时同时提供 checkpoint 和 lora，未指定强度时省略两路参数，按 lora_guide 选档。用户明确设置优先。
+
+## 动漫线条
+
+参考 [本机线条对照](docs/linework.md)。清晰动漫线条优先传 linework=true，按目标尺寸同尺寸精修。检查 linework_advice，保留用户指定值。

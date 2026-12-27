@@ -54,20 +54,22 @@ def sampling_profile(config, checkpoint):
 
 def resolve_sampling(config: dict, *, checkpoint=None, guided=False, two_pass=False, preset=None,
                      agent_params=None, user_params=None, refine_preset=None,
-                     refine_agent_params=None, refine_user_params=None) -> dict:
+                     refine_agent_params=None, refine_user_params=None,
+                     refinement_profile="refine") -> dict:
     """匹配底模时保护已选方案，显式预设和用户参数可覆盖。其余底模按场景选择。"""
     if not two_pass and any(v is not None for v in (
         refine_preset, refine_agent_params, refine_user_params
     )):
-        raise WorkflowError("设置二次采样参数时需要 refine_scale > 1")
+        raise WorkflowError("设置二次采样参数时需要启用二次采样或 native_refine")
     profile = sampling_profile(config, checkpoint)
     protect_first = preset is None and bool(profile.get("first"))
-    protect_refine = refine_preset is None and bool(profile.get("refine"))
+    default_refine = profile.get(refinement_profile) or profile.get("refine")
+    protect_refine = refine_preset is None and bool(default_refine)
     if protect_first:
         preset = profile["first"]
 
     if two_pass and protect_refine:
-        refine_preset = profile["refine"]
+        refine_preset = default_refine
 
     mode = "controlnet" if guided else "two_pass" if two_pass else "txt2img"
     try:

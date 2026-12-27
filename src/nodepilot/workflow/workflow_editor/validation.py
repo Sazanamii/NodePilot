@@ -198,8 +198,12 @@ def validate_workflow(
     document = WorkflowDocument.load(workflow_path)
     registry = NodeRegistry.load(object_info_path, refresh_schema)
     errors = validate_document(document, registry)
+    from ..parameters.linework import review_linework
+
     health = graph_health(document, registry)
+    advice = review_linework(document.data) if not errors else []
     return {
+        **({"linework_advice": advice} if advice else {}),
         "workflow_path": str(document.path),
         "revision": document.revision,
         "valid": not errors,

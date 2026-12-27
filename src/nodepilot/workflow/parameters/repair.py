@@ -18,7 +18,16 @@ def _model_presets(doc, node, config):
         checkpoint = fields.get("ckpt_name")
         if isinstance(checkpoint, str):
             profile = sampling_profile(config, checkpoint)
-            return {profile.get("first"), profile.get("refine")}
+            matched = {profile.get("first"), profile.get("refine")}
+            latent = node["inputs"].get("latent_image")
+            if _is_link(latent):
+                upstream = doc.data.get(str(latent[0]), {})
+                if upstream.get("class_type") == "KSampler":
+                    matched.add(profile.get("native_refine"))
+                elif (upstream.get("class_type") == "LatentUpscaleBy"
+                      and upstream["inputs"].get("upscale_method") == "nearest-exact"):
+                    matched.add(profile.get("upscale_lines"))
+            return matched
         link = fields.get("model")
     return set()
 
@@ -48,7 +57,7 @@ def parameter_options(doc, registry, errors):
                        for name in sampling["presets"]}
             allowed = sampling["overridable"]
             specialized = {profile.get(stage) for profile in sampling.get("profiles", {}).values()
-                           for stage in ("first", "refine")}
+                           for stage in ("first", "refine", "native_refine", "upscale_lines")}
         if field not in allowed:
             continue
         meta = spec[1] if len(spec) > 1 and isinstance(spec[1], dict) else {}

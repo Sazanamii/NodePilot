@@ -540,3 +540,9 @@ compare_comfyui_batch 需要 batch_id 和 ComfyUI 实际 output_dir，返回本�
 - extract_comfyui_subgraph 接收 node_ids，可选 include_upstream=true。指定 out_path 导出 UI 草稿，返回跨边界输入和输出。insert_comfyui_subgraph 用 bindings 将片段输入绑定到目标图上游，用 destinations 指定下游接收端。先预览，再传入 base_hash、fragment_hash 和 out_path。新节点重新编号，原目标节点不会自动删除。例如基线节点 9 可用 bindings={"9.samples":["8",0]} 和 destinations={"10.latent_image":["9",0]} 接回。插入时仅支持启用节点和可严格校验的成图。
 
 以上结构化 CLI 命令将工具名中的下划线改为短横线，用 --args-file 传入参数对象。功能开关见 features.yaml。实验与诊断可独立于视觉模型使用。
+
+## 运行时资源治理开发计划
+
+[架构与预算设计](docs/runtime.md) · [多智能体任务分工](docs/runtime-tasks.md) · [配置草案](runtime.yaml)
+
+当前阶段提供接口骨架，尚未接入执行链。默认保持 off。

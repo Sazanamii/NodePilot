@@ -4,11 +4,15 @@ from . import batch, dependencies, editor, execution, inventory, planner, qualit
 from ..workflow import experiments
 from ..workflow import diagnostics
 from ..workflow import layout
+from ..workflow import resources
 from .features import Features, load_features
 
 
 def register_tools(mcp: FastMCP, settings: Features | None = None) -> None:
     settings = settings if settings is not None else load_features()
+    if settings.execution:
+        for tool in resources.COMMANDS:
+            mcp.tool()(tool)
     if settings.workflow_editor:
         for tool in layout.COMMANDS:
             mcp.tool()(tool)

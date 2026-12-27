@@ -64,7 +64,7 @@ def apply_workflow_patch(
             "schema_source": registry.source,
         }
 
-    if create and layout_roles:
+    if create and layout_roles is not None:
         from ..layout.service import arrange
         arrange(candidate, layout_roles)
     with workflow_lock(output):

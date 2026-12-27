@@ -555,3 +555,13 @@ MCP 运行时默认关闭。可通过 observe 观察策略，再选择是否使�
 ## 本机 LoRA 强度
 
 参见 [LoRA 设置和对照记录](docs/lora-guide.md)。规划时同时提供 checkpoint 和 lora，未指定强度时省略两路参数，按 lora_guide 选档。用户明确设置优先。
+
+## 自主设计画布
+
+常规文生图仍可用 compose_sdxl_workflow。要组合多路条件、分支采样或后处理，可把 [雨夜车站的规划请求](examples/agent-graph.json) 作为 plan_comfyui_workflow 的参数。该示例将精修图分成原图和模糊层，滤色合成后保留首轮、精修和合成图。文件是 MCP 请求，规划器返回的保存操作才会生成可拖放的 UI JSON。
+
+1. 按需查询本机节点和端口。提供 checkpoint 或用 auto_match 匹配底模。graph 与 intent 二选一，直接传 graph 时无需模型二次推理。
+2. 在 graph.nodes 中给节点取别名，用 ["别名", 0] 引用输出端口。base 是底模，0、1、2 分别对应 MODEL、CLIP 和 VAE。节点排列顺序不限。默认补齐常规采样器和文本编码器的底模连接。使用 LoRA 时显式连接它的 MODEL 和 CLIP。
+3. KSampler 可省略采样参数。首轮、同尺寸精修和放大重绘分别匹配预设。节点输入优先于默认值，F、H 的拦截仍生效。graph.seed 填充缺失的采样种子，留空时按草稿处理。
+4. graph.outputs 按顺序列出要保存的别名，取第 0 个 IMAGE 或 LATENT 端口，后者自动解码。自动优化审核最后一项。其他端口或自定义路径可直接接 SaveImage。
+5. 当 status 为 ready 时，调用返回的 tool，展开 arguments 并补充 workflow_path。默认一次保存并排版。已有坐标的手写补丁可省略 auto_layout。校验通过后仍需实跑确认显存及画面效果。

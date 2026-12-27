@@ -1,5 +1,6 @@
 """Bounded generation and review. Never resubmit on uncertain job state."""
 
+import re
 from pathlib import Path, PureWindowsPath
 from time import monotonic
 
@@ -30,6 +31,18 @@ def output_paths(outputs, root):
                 raise WorkflowError("输出图片不可用，请检查本地 ComfyUI 输出目录")
             paths.append(path)
     return paths
+
+
+def review_outputs(graph, outputs):
+    stages = {}
+    for key, node in graph.items():
+        prefix = node.get("inputs", {}).get("filename_prefix")
+        if isinstance(prefix, str) and (match := re.fullmatch(r"NodePilot/stage([1-9][0-9]{0,8})", prefix)):
+            stages[key] = int(match[1])
+    if not stages:
+        return outputs
+    last = max(stages.values())
+    return {key: value for key, value in outputs.items() if stages.get(str(key)) == last}
 
 
 async def optimize(doc, run_dir, output_dir, goal, limit, timeout, schema, review):
@@ -73,10 +86,7 @@ async def optimize(doc, run_dir, output_dir, goal, limit, timeout, schema, revie
                 return history.save("job_failed", job_state=job["state"], errors=job.get("errors", []))
             outputs = job.get("outputs", {})
             # Compare finished images only, regardless of the execution order.
-            final = {key: value for key, value in outputs.items()
-                     if doc.data.get(str(key), {}).get("inputs", {}).get("filename_prefix")
-                     == "NodePilot/stage2"}
-            paths = output_paths(final or outputs, root)
+            paths = output_paths(review_outputs(doc.data, outputs), root)
             if not paths:
                 return history.save("no_output")
             image = await anyio.to_thread.run_sync(history.capture, paths)

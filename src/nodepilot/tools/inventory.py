@@ -14,6 +14,7 @@ def get_comfyui_inventory(
     """Use this tool whenever the user asks about the local ComfyUI environment,
     installed custom nodes or plugins, base models/checkpoints, LoRAs, controlnet, upscale_models, vae and embeddings.
     model_status describes unfiltered local directories even with a keyword.
+    For custom wiring and effects use plan_comfyui_workflow with graph.
     See linework_guide for local anime outline settings and tradeoffs.
     For known LoRAs, lora_settings gives tested model/CLIP pairs for one checkpoint.
     Omit both strengths to use these in compose or insert. Use inspect_sdxl_compatibility

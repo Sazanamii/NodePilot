@@ -1,0 +1,114 @@
+{
+  "goal": "雨夜车站，保留原画与柔光版，观察线条变化",
+  "checkpoint": "animagine-xl-4.0-opt.safetensors",
+  "graph": {
+    "seed": 20261227,
+    "nodes": {
+      "night": {
+        "class_type": "CLIPTextEncode",
+        "title": "雨夜车站",
+        "inputs": {
+          "text": "anime illustration, quiet suburban train platform at blue hour, adult woman carrying an umbrella, amber lanterns, reflections on wet tiles, clean lineart, masterpiece, best quality"
+        }
+      },
+      "avoid": {
+        "class_type": "CLIPTextEncode",
+        "title": "负向",
+        "inputs": {
+          "text": "low quality, blurry, watermark, distorted anatomy"
+        }
+      },
+      "canvas": {
+        "class_type": "EmptyLatentImage",
+        "title": "竖构图",
+        "inputs": {
+          "width": 896,
+          "height": 1152
+        }
+      },
+      "first": {
+        "class_type": "KSampler",
+        "title": "车站构图",
+        "inputs": {
+          "positive": [
+            "night",
+            0
+          ],
+          "negative": [
+            "avoid",
+            0
+          ],
+          "latent_image": [
+            "canvas",
+            0
+          ]
+        }
+      },
+      "refine": {
+        "class_type": "KSampler",
+        "title": "线条细化",
+        "inputs": {
+          "positive": [
+            "night",
+            0
+          ],
+          "negative": [
+            "avoid",
+            0
+          ],
+          "latent_image": [
+            "first",
+            0
+          ]
+        }
+      },
+      "rgb": {
+        "class_type": "VAEDecodeTiled",
+        "title": "原画",
+        "inputs": {
+          "samples": [
+            "refine",
+            0
+          ],
+          "tile_size": 512,
+          "overlap": 64,
+          "temporal_size": 64,
+          "temporal_overlap": 8
+        }
+      },
+      "light": {
+        "class_type": "ImageBlur",
+        "title": "灯光扩散",
+        "inputs": {
+          "image": [
+            "rgb",
+            0
+          ],
+          "blur_radius": 9,
+          "sigma": 4.0
+        }
+      },
+      "finish": {
+        "class_type": "ImageBlend",
+        "title": "微弱滤色",
+        "inputs": {
+          "image1": [
+            "rgb",
+            0
+          ],
+          "image2": [
+            "light",
+            0
+          ],
+          "blend_mode": "screen",
+          "blend_factor": 0.12
+        }
+      }
+    },
+    "outputs": [
+      "first",
+      "rgb",
+      "finish"
+    ]
+  }
+}

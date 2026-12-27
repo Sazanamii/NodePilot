@@ -43,3 +43,7 @@
 ## 动漫线条
 
 参考 [本机线条对照](docs/linework.md)。Animagine 默认按目标尺寸同尺寸精修，可手调，避免 F、H 组合。
+
+## 自主设计工作流
+
+按目标选结构。常规生成可用 compose_sdxl_workflow。需要分支混合、区域条件、特殊后处理或独立中间图时，用 search_comfyui_nodes 和 get_comfyui_node_schema 确认本机节点，再给 plan_comfyui_workflow 传 checkpoint 和 graph。参见 [分支示例](examples/agent-graph.json)。仅在 status=ready 后按返回的 tool、arguments 加 workflow_path 保存，检查 warnings。省略未指定的采样参数，让 Python 应用本地预设。

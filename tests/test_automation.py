@@ -158,6 +158,38 @@ class AutomationTest(unittest.TestCase):
                 return result["structuredContent"]
 
             planner = "plan_comfyui_workflow"
+            design = dict(seed=37, outputs=["initial", "sharpen"], nodes={
+                "sharpen": dict(class_type="ImageSharpen", inputs=dict(image=["image", 0], alpha=0.3)),
+                "image": dict(class_type="VAEDecode", inputs=dict(samples=["refined", 0])),
+                "refined": dict(class_type="KSampler", inputs=dict(
+                    positive=["pos", 0], negative=["neg", 0], latent_image=["initial", 0])),
+                "initial": dict(class_type="KSampler", inputs=dict(
+                    positive=["pos", 0], negative=["neg", 0], latent_image=["size", 0], steps=39)),
+                "size": dict(class_type="EmptyLatentImage", inputs=dict(width=896, height=1152)),
+                "pos": dict(class_type="CLIPTextEncode", inputs=dict(text="sunlit forest")),
+                "neg": dict(class_type="CLIPTextEncode", inputs=dict(text="blur")),
+            })
+            custom = dict(goal="forest", checkpoint="animagine-xl-4.0-opt.safetensors",
+                          graph=design, object_info_path=str(schema))
+            planned = call(planner, **custom)
+            self.assertEqual(planned["status"], "ready", planned)
+            designed_path = directory / "branches.json"
+            result = call(planned["tool"], workflow_path=str(designed_path), **planned["arguments"])
+            self.assertTrue(result["success"], result)
+            saved_graph = json.loads(designed_path.read_text(encoding="utf8"))
+            self.assertTrue(saved_graph["groups"])
+            samplers = [n["widgets_values"] for n in saved_graph["nodes"] if n["type"] == "KSampler"]
+            self.assertEqual([n[0] for n in samplers], [37, 37])
+            self.assertIn(39, samplers[0])
+            self.assertIn(0.32, samplers[1])
+            self.assertEqual(len([n for n in saved_graph["nodes"] if n["type"] == "SaveImage"]), 2)
+            design["nodes"]["sharpen"]["inputs"]["image"] = ["initial", 0]
+            rejected = call(planner, **custom)
+            self.assertEqual(rejected["status"], "blocked")
+            self.assertIn("link_type", [error["code"] for error in rejected["errors"]])
+            design["nodes"]["sharpen"]["inputs"]["image"] = ["sharpen", 0]
+            self.assertIn("Cycle", call(planner, **custom)["reason"])
+
             pose = json.loads(Path("examples/jk-v-pose.json").read_text())
             pose_plan = call(planner, goal="standing V sign", intent=dict(subject="woman", pose=pose),
                              checkpoint="model", pose_model="pose.safetensors", object_info_path=str(schema))

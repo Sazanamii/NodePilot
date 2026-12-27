@@ -8,6 +8,8 @@ from mcp.shared.exceptions import McpError
 from pydantic import ValidationError
 
 from ..runtime.hooks import sample
+from ..workflow.errors import WorkflowError
+from ..workflow.planner.design import GraphDesign, plan_graph
 from ..workflow.parameters.lora import local_guide
 from ..workflow.planner.plan import Intent, plan_sdxl_workflow
 
@@ -16,7 +18,7 @@ async def plan_comfyui_workflow(
     ctx: Context, goal: str, intent: Intent | None = None, checkpoint: str | None = None,
     lora: str | None = None, pose_image: str | None = None, pose_model: str | None = None,
     user_params: dict[str, Any] | None = None, object_info_path: str | None = None,
-    auto_match: bool = False,
+    auto_match: bool = False, graph: GraphDesign | None = None,
 ) -> dict[str, Any]:
     """Plan a new SDXL canvas without saving or submitting. Without intent, share goal
     with MCP sampling. Otherwise use the caller's structured intent directly.
@@ -24,8 +26,21 @@ async def plan_comfyui_workflow(
     Enable auto_match to resolve missing assets from local loader options.
     Supply checkpoint and lora together for a tested LoRA card. Pass null for unspecified
     LoRA strengths. Respect explicit user overrides and optional trigger candidates.
-    On ready, pass arguments plus a new workflow_path to compose_sdxl_workflow.
+    For custom topology, branches, regional conditioning or post-processing, pass
+    checkpoint and graph instead of intent. graph.nodes maps aliases to {class_type,
+    inputs,title?}. Use [alias,slot] links. base is the checkpoint. Omit base CLIP,
+    MODEL, VAE links and sampler parameters for local defaults. Wire LoRA explicitly.
+    graph.outputs lists aliases to save (slot 0 IMAGE or LATENT), e.g. ["first","final"].
+    Set graph.seed or defer. No additional model call for graph. On ready call the
+    returned tool with arguments plus a new workflow_path.
     """
+    if graph is not None:
+        if any(arg is not None for arg in (intent, lora, pose_image, pose_model, user_params)):
+            return dict(status="blocked", reason="Put all node choices and overrides inside graph")
+        try:
+            return plan_graph(graph, checkpoint, object_info_path, auto_match)
+        except (WorkflowError, OSError) as exc:
+            return dict(status="blocked", reason=str(exc))
     if intent is None:
         if not goal.strip() or len(goal) > 6000:
             return dict(status="needs_input", reason="Provide a goal of 1 to 6000 characters")
@@ -51,6 +66,9 @@ async def plan_comfyui_workflow(
                         "Omit two_pass to follow checkpoint defaults. Set true for high quality or false for explicit single pass. Leave refine_scale at 1 for configured scale. Only add local repair after reviewing an output. background_top affects top 45%. "
                         "For crisp anime outlines set linework=true. For soft media or exact texture preservation set false. "
                         "For Animagine XL Opt default to same-size refinement at target width and height. Omit scaling unless requested. "
+                        "If a task needs a custom branch, multiple subjects with separate conditioning, "
+                        "or special post-processing beyond the schema, name those requirements in unsupported "
+                        "so the calling agent can build a graph. "
                         "Never combine native_refine with scaling or single pass. With pose use its dimensions. "
                         "agent_params may contain steps, cfg, sampler_name, scheduler, denoise. "
                         "In asset_hints include only asset name keywords explicitly stated in goal. "
@@ -71,8 +89,12 @@ async def plan_comfyui_workflow(
             return dict(status="rejected", errors=exc.errors(include_input=False, include_url=False, include_context=False))
         except (McpError, TimeoutError):
             return dict(status="sampling_failed")
-    return plan_sdxl_workflow(intent, checkpoint, lora, pose_image, pose_model,
-                              user_params, object_info_path, auto_match)
+    result = plan_sdxl_workflow(intent, checkpoint, lora, pose_image, pose_model,
+                                user_params, object_info_path, auto_match)
+    if intent.unsupported:
+        result["next_step"] = ("Search installed nodes and call plan_comfyui_workflow with "
+                               "checkpoint and graph instead of intent for a custom design.")
+    return result
 
 
 def register(mcp: FastMCP) -> None:

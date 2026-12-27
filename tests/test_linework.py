@@ -26,6 +26,13 @@ class LineworkTests(unittest.TestCase):
         self.assertEqual(sum(n["class_type"] == "SaveImage" for n in nodes.values()), 1)
         self.assertEqual(graph["output"]["filename_prefix"], "NodePilot")
 
+    def test_last_designed_stage_is_reviewed(self):
+        from nodepilot.workflow.optimization.loop import review_outputs
+
+        graph = {str(i): {"inputs": {"filename_prefix": f"NodePilot/stage{i}"}} for i in (1, 2, 3)}
+        self.assertEqual(review_outputs(graph, {"3": "final", "1": "draft"}), {"3": "final"})
+        self.assertEqual(review_outputs(graph, {"1": "draft"}), {})
+
     def test_native_wiring(self):
         graph, nodes = self.build(width=1152, height=1728)
         self.assertNotIn("upscale", graph)

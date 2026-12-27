@@ -69,6 +69,7 @@ def compose_sdxl_workflow(
 ) -> dict[str, Any]:
     """Build a new SDXL UI graph from a subject and optional independent effects.
 
+    For arbitrary topology use plan_comfyui_workflow with graph instead.
     Use a bare workflow_path such as portrait.json to save in ComfyUI's
     default workflows folder. Only include a directory if explicitly requested.
     For a selected LoRA, omit both strengths to use local tested guidance.

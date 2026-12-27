@@ -76,8 +76,11 @@ def apply_comfyui_workflow_patch(
     object_info_path: str | None = None,
     create: bool = False,
     draft: bool = False,
+    auto_layout: bool = False,
 ) -> dict[str, Any]:
     """Edit draggable ComfyUI 0.4 JSON. Use create=true for a new workflow_path.
+    For custom designs plan_comfyui_workflow(graph=...) can supply validated operations.
+    auto_layout=true arranges and groups a new canvas, replacing any supplied positions.
     For creation use a bare filename like portrait.json for ComfyUI's workflows
     folder unless another directory was requested. Reuse output_path for edits.
     Use numeric string IDs and optional pos=[x,y]. draft=true allows incomplete
@@ -90,7 +93,10 @@ def apply_comfyui_workflow_patch(
     input. Use disconnect before changing a link to a literal. Validate the final
     graph as a batch. Edits default to .edited.json. Pass base_hash to guard edits.
     """
+    if auto_layout and not create:
+        raise ValueError("auto_layout is only available for new graphs")
     return apply_workflow_patch(
+        layout_roles={} if auto_layout else None,
         create=create,
         draft=draft,
         workflow_path=workflow_path,

@@ -548,3 +548,8 @@ compare_comfyui_batch 需要 batch_id 和 ComfyUI 实际 output_dir，返回本�
 [架构与预算设计](docs/runtime.md) · [多智能体任务分工](docs/runtime-tasks.md) · [配置](runtime.yaml) · [接入与验证](docs/runtime-results.md)
 
 MCP 运行时默认关闭。可通过 observe 观察策略，再选择是否使用 enforce。CLI 保持原调用方式，工作流补丁提交始终校验版本并使用文件锁。
+
+
+## 本机 LoRA 强度
+
+参见 [LoRA 设置和对照记录](docs/lora-guide.md)。规划时同时提供 checkpoint 和 lora，未指定强度时省略两路参数，按 lora_guide 选档。用户明确设置优先。

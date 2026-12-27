@@ -21,7 +21,8 @@ class Intent(BaseModel):
     use_lora: bool = False
     use_pose: bool = False
     pose: Pose | None = None
-    lora_strength: float = 0.8
+    lora_strength: float | None = None
+    lora_clip_strength: float | None = None
     detail: float = Field(default=0, ge=0, le=5)
     brightness: float = Field(default=1, ge=0, le=2)
     two_pass: bool | None = None
@@ -67,6 +68,11 @@ def plan_sdxl_workflow(
     except WorkflowError as exc:
         return dict(result, status="blocked", reason=str(exc))
     result.update(preview)
+    if preview["success"] and preview.get("lora_guide") and options["lora_strength"] is None:
+        card = preview["lora_guide"]
+        options["lora_strength"] = card["strength_model"]
+        if options["lora_clip_strength"] is None:
+            options["lora_clip_strength"] = card["strength_clip"]
     if preview["success"]:
         result.update(status="ready", tool="compose_sdxl_workflow", arguments=options)
     else:

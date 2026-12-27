@@ -8,6 +8,7 @@ from mcp.shared.exceptions import McpError
 from pydantic import ValidationError
 
 from ..runtime.hooks import sample
+from ..workflow.parameters.lora import local_guide
 from ..workflow.planner.plan import Intent, plan_sdxl_workflow
 
 
@@ -21,6 +22,8 @@ async def plan_comfyui_workflow(
     with MCP sampling. Otherwise use the caller's structured intent directly.
     For a requested pose encode intent.pose keypoints, including fingers.
     Enable auto_match to resolve missing assets from local loader options.
+    Supply checkpoint and lora together for a tested LoRA card. Pass null for unspecified
+    LoRA strengths. Respect explicit user overrides and optional trigger candidates.
     On ready, pass arguments plus a new workflow_path to compose_sdxl_workflow.
     """
     if intent is None:
@@ -28,6 +31,11 @@ async def plan_comfyui_workflow(
             return dict(status="needs_input", reason="Provide a goal of 1 to 6000 characters")
         if not ctx.session.check_client_capability(types.ClientCapabilities(sampling={})):
             return dict(status="client_required", intent_schema=Intent.model_json_schema())
+        guide = local_guide(lora, checkpoint)
+        note = ""
+        if guide:
+            note = (" Local LoRA card for the requested file: " + json.dumps(guide, ensure_ascii=False)
+                    + ". Use the candidate tag only for this LoRA when it fits the goal. ")
         try:
             with anyio.fail_after(45):
                 reply = await sample(ctx.session,
@@ -43,7 +51,9 @@ async def plan_comfyui_workflow(
                         "Omit two_pass to follow checkpoint defaults. Set true for high quality or false for explicit single pass. Leave refine_scale at 1 for configured scale. Only add local repair after reviewing an output. background_top affects top 45%. "
                         "agent_params may contain steps, cfg, sampler_name, scheduler, denoise. "
                         "In asset_hints include only asset name keywords explicitly stated in goal. "
-                        "Never invent names. Leave unspecified sampling at preset defaults. Report unsupported features "
+                        "Leave LoRA strengths null unless the user explicitly gave them. "
+                        + note
+                        + "Never invent names. Leave unspecified sampling at preset defaults. Report unsupported features "
                         "in unsupported, never substitute another method. No paths or seed. Schema: "
                         + json.dumps(Intent.model_json_schema())
                     ),

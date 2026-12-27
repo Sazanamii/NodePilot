@@ -1,0 +1,117 @@
+{
+  "checkpoint": "animagine-xl-4.0-opt.safetensors",
+  "headers": {
+    "39d8926b3672d4f6eabce5791b685b8d1317ca9f858afcf6bd492de4e36c20fd": {
+      "file": "15000-000003.safetensors",
+      "size": 1826894152,
+      "weight": "951929389c70e00ee5ebbbff0a6c1aa4eebcbea1fc64be3986c8f1fe8f7759aa"
+    },
+    "dfa09a80da8d83e479857b9a9be8c560d9280832c1253b0ea0f9035f88fd4b4c": {
+      "file": "wencheng_v1-step00000250.safetensors",
+      "size": 85426780,
+      "weight": "826f682cea95e150f1aca592d8ecba42d1a70704b63b71dc58a4e8c640a6297e"
+    },
+    "b5a154a281ff2820b709094f98836438453b927bb02d9fcb5bd3a69eb9a30451": {
+      "file": "wencheng_v1-step00000500.safetensors",
+      "size": 85426780,
+      "weight": "44b0ea047b60e6a077253a474a29b15f5d58d4384ff63ca49a9b054cb0d07286"
+    },
+    "cecdd62447892ba3b773d90c6f9cfad54eaec23b5a0fa056c430cdf16945e42a": {
+      "file": "wencheng_v1-step00000750.safetensors",
+      "size": 85426780,
+      "weight": "f18ca00c157d12ee00b3be7d7147d76be8c8d7af3eefafcea92fe3025a967ef6"
+    },
+    "5c8cdd5afe8cd808bbbf182d53e8ebf8b44236762e9f097831748f6b8f2f1bd4": {
+      "file": "wencheng_v1-step00001000.safetensors",
+      "size": 85426780,
+      "weight": "9fd7a2b68d44bdeac9217172bf7a7b57307bb72fff25784c3d0b23dfdce238b2"
+    },
+    "4bea84b89de38278f795ab1596c06892e1e31b85db2dfd149b86fdc494de4af5": {
+      "file": "wencheng_v1-step00001250.safetensors",
+      "size": 85426780,
+      "weight": "849d368316158ed46e11d797690823fcbf035e8c4d0fc7b9be0ad87872fba1b2"
+    },
+    "284e8c2ac18376dac17823d071c3a2202ba43b0ffa34f83c6109f650011c9418": {
+      "file": "wencheng_v1-step00001500.safetensors",
+      "size": 85426780,
+      "weight": "4174b3a9bd2e12f5ed4d5b658b9c7a7fb5891287e548abb32839e81aa2745b51"
+    },
+    "e39f365e9c922e4692fd6504786432bf6ef0016833725edac02a3bd802ec1ed1": {
+      "file": "wencheng_v1.safetensors",
+      "size": 85426780,
+      "weight": "4174b3a9bd2e12f5ed4d5b658b9c7a7fb5891287e548abb32839e81aa2745b51"
+    }
+  },
+  "weights": {
+    "951929389c70e00ee5ebbbff0a6c1aa4eebcbea1fc64be3986c8f1fe8f7759aa": {
+      "model": 0.8,
+      "clip": 0.8,
+      "trigger": null,
+      "tested": [
+        0.55,
+        0.8
+      ],
+      "note": "0.8 的发丝轮廓和逆光更强，两档都把深色外套画浅。无确认触发词。"
+    },
+    "826f682cea95e150f1aca592d8ecba42d1a70704b63b71dc58a4e8c640a6297e": {
+      "model": 0.65,
+      "clip": 0.0,
+      "trigger": "wencheng",
+      "tested": [
+        0.65,
+        1.0
+      ],
+      "note": "0.65 保留眼部细节和深色外套，1.0 变成闭眼侧脸。"
+    },
+    "44b0ea047b60e6a077253a474a29b15f5d58d4384ff63ca49a9b054cb0d07286": {
+      "model": 1.0,
+      "clip": 0.0,
+      "trigger": "wencheng",
+      "tested": [
+        0.65,
+        1.0
+      ],
+      "note": "1.0 的眼部和围巾轮廓干净，追求发丝与衣物明暗层次可选 0.65。"
+    },
+    "f18ca00c157d12ee00b3be7d7147d76be8c8d7af3eefafcea92fe3025a967ef6": {
+      "model": 0.65,
+      "clip": 0.0,
+      "trigger": "wencheng",
+      "tested": [
+        0.65,
+        1.0
+      ],
+      "note": "0.65 的发丝逆光和围巾褶皱更自然，1.0 轮廓更粗，背景出现横条。"
+    },
+    "9fd7a2b68d44bdeac9217172bf7a7b57307bb72fff25784c3d0b23dfdce238b2": {
+      "model": 0.65,
+      "clip": 0.0,
+      "trigger": "wencheng",
+      "tested": [
+        0.65,
+        1.0
+      ],
+      "note": "0.65 兼顾眼睛细节、衣料阴影和清晰轮廓，1.0 更偏亮色平涂。"
+    },
+    "849d368316158ed46e11d797690823fcbf035e8c4d0fc7b9be0ad87872fba1b2": {
+      "model": 0.65,
+      "clip": 0.0,
+      "trigger": "wencheng",
+      "tested": [
+        0.65,
+        1.0
+      ],
+      "note": "0.65 的头发高光和围巾阴影有层次，1.0 的眼睛和外套边线更醒目。"
+    },
+    "4174b3a9bd2e12f5ed4d5b658b9c7a7fb5891287e548abb32839e81aa2745b51": {
+      "model": 0.65,
+      "clip": 0.0,
+      "trigger": "wencheng",
+      "tested": [
+        0.65,
+        1.0
+      ],
+      "note": "0.65 保留细发丝和逆光，1.0 更偏粗线平涂。最终版与 1500 步版二选一。"
+    }
+  }
+}

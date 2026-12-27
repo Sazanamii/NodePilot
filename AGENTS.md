@@ -34,3 +34,8 @@
 - Patch 先整批校验再原子写入；默认派生 `.edited.json`，已有文件只有显式 `overwrite=True` 才能覆盖，支持 base_hash 防陈旧修改。
 - `/object_info` 缓存在 `.nodepilot/object-info.json`；静态校验覆盖输入、参数、连线、环路和待填种子，不保证插件运行兼容。
 - 后续顺序固定为：接线与图校验 → 增删节点 → 执行闭环 → 当前画布桥接 → 高级编排；每阶段复用同一 Patch，不另建平行实现。
+
+
+## 本机 LoRA 强度
+
+参见 [LoRA 设置和对照记录](docs/lora-guide.md)。规划时同时提供 checkpoint 和 lora，未指定强度时省略两路参数，按 lora_guide 选档。用户明确设置优先。

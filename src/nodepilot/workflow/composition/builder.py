@@ -11,6 +11,7 @@ from ..errors import WorkflowError
 from ..pose.maps import Pose, generated_map, save_pose
 from ..parameters import load_presets, resolve_sampling
 from ..parameters.resolver import sampling_profile
+from ..parameters.lora import local_guide, strengths
 from ..workflow_editor import apply_workflow_patch
 
 
@@ -42,7 +43,7 @@ def compose_sdxl_workflow(
     pose_image: str | None = None,
     pose_model: str | None = None,
     lora: str | None = None,
-    lora_strength: float = 0.8,
+    lora_strength: float | None = None,
     detail: float = 0.0,
     refine_scale: float = 1.0,
     brightness: float = 1.0,
@@ -59,11 +60,14 @@ def compose_sdxl_workflow(
     pose: Pose | None = None,
     two_pass: bool | None = None,
     upscale_method: str | None = None,
+    lora_clip_strength: float | None = None,
 ) -> dict[str, Any]:
     """Build a new SDXL UI graph from a subject and optional independent effects.
 
     Use a bare workflow_path such as portrait.json to save in ComfyUI's
     default workflows folder. Only include a directory if explicitly requested.
+    For a selected LoRA, omit both strengths to use local tested guidance.
+    lora_strength alone sets both channels. Use lora_clip_strength to override CLIP.
     Default to pose keypoints plus pose_model for human gestures. Encode fingers.
     Use pose_image instead of pose only for existing references. Generated skeleton
     maps bypass detection. Use a compatible OpenPose ControlNet filename. Detail
@@ -115,9 +119,12 @@ def compose_sdxl_workflow(
     add = graph.add
     model = add("checkpoint", "CheckpointLoaderSimple", 0, ckpt_name=checkpoint)
     clip, vae = [model[0], 1], [model[0], 2]
+    guide = local_guide(lora, checkpoint) if lora else None
     if lora:
+        lora_strength, lora_clip_strength = strengths(
+            guide, lora_strength, lora_clip_strength, default=0.8)
         model = add("lora", "LoraLoader", 1, model=model, clip=clip,
-                    lora_name=lora, strength_model=lora_strength, strength_clip=lora_strength)
+                    lora_name=lora, strength_model=lora_strength, strength_clip=lora_clip_strength)
         clip = [model[0], 1]
 
     text = subject
@@ -144,11 +151,11 @@ def compose_sdxl_workflow(
     refine_positive, refine_negative = positive, negative_cond
     if pose_image:
         image = add("pose_image", "LoadImage", 0, image=pose_image)
-        guide = image if generated_map(pose_image) else add("pose", "OpenposePreprocessor", 1, image=image)
+        pose_guide = image if generated_map(pose_image) else add("pose", "OpenposePreprocessor", 1, image=image)
         control = add("controlnet", "ControlNetLoader", 0, control_net_name=pose_model)
         positive = add("pose_control", "ControlNetApplyAdvanced", column,
                        positive=positive, negative=negative_cond, control_net=control,
-                       image=guide, strength=0.8, start_percent=0.0, end_percent=1.0)
+                       image=pose_guide, strength=0.8, start_percent=0.0, end_percent=1.0)
         negative_cond = [positive[0], 1]
         column += 1
     samples = add("sampler", "KSampler", column, model=model, positive=positive,
@@ -180,6 +187,8 @@ def compose_sdxl_workflow(
         missing = sorted({n["class_type"] for n in nodes} - registry.nodes.keys())
         result = dict(nodes=nodes, missing_nodes=missing, sampling=sampling,
                       roles=graph.roles, output_path=None, success=False)
+        if guide:
+            result["lora_guide"] = guide
         if missing:
             return result
         if pose:
@@ -195,6 +204,8 @@ def compose_sdxl_workflow(
                                   draft=seed is None, object_info_path=object_info_path)
     if pose:
         result["pose_image"] = pose_image
+    if guide:
+        result["lora_guide"] = guide
     result["roles"] = graph.roles
     result["sampling"] = sampling
     return result

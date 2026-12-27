@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from ..errors import WorkflowError
+from ..parameters.lora import local_guide, strengths
 from ..workflow_editor.document import WorkflowDocument, _is_link
 from ..workflow_editor.patch import prepare_patch
 from ..workflow_editor.registry import NodeRegistry
@@ -42,12 +43,13 @@ def _next_id(doc):
 
 
 def insert_comfyui_lora(
-    workflow_path: str, source_id: str, lora_name: str, strength_model: float = 1.0,
-    strength_clip: float = 1.0, apply: bool = False, base_hash: str | None = None,
+    workflow_path: str, source_id: str, lora_name: str, strength_model: float | None = None,
+    strength_clip: float | None = None, apply: bool = False, base_hash: str | None = None,
     object_info_path: str | None = None, out_path: str | None = None,
 ) -> dict[str, Any]:
     """Insert a LoRA after a checkpoint or LoRA loader. Rewire ALL direct MODEL and
-    CLIP consumers. Preview operations first, then pass revision as base_hash to save a copy.
+    CLIP consumers. Omit strengths for local calibrated defaults. Review lora_guide.
+    Preview operations first, then pass revision as base_hash to save a copy.
     """
     doc = _load(workflow_path, apply, base_hash)
     source = doc.nodes().get(source_id)
@@ -55,6 +57,21 @@ def insert_comfyui_lora(
             or source.get("mode", 0) != 0
             or [p["type"] for p in source["outputs"][:2]] != ["MODEL", "CLIP"]):
         raise WorkflowError("请选择启用的 CheckpointLoaderSimple 或 LoraLoader")
+    current = source_id
+    visited = set()
+    checkpoint = None
+    while current not in visited:
+        visited.add(current)
+        fields = doc.data.get(current, {}).get("inputs", {})
+        if isinstance(fields.get("ckpt_name"), str):
+            checkpoint = fields["ckpt_name"]
+            break
+        if not _is_link(fields.get("model")):
+            break
+        current = str(fields["model"][0])
+    guide = local_guide(lora_name, checkpoint)
+    strength_model, strength_clip = strengths(
+        guide, strength_model, strength_clip, default=1.0, coupled=False)
     if not lora_name.strip() or not all(math.isfinite(v) for v in (strength_model, strength_clip)):
         raise WorkflowError("请检查 LoRA 名称和强度")
     key = str(_next_id(doc))
@@ -70,7 +87,10 @@ def insert_comfyui_lora(
                                        source_id=key, slot=link[1]))
     if len(operations) == 1:
         raise WorkflowError("该来源没有可改接的 MODEL 或 CLIP 连线")
-    return _finish(doc, operations, "lora", object_info_path, apply, out_path)
+    result = _finish(doc, operations, "lora", object_info_path, apply, out_path)
+    if guide:
+        result["lora_guide"] = guide
+    return result
 
 
 def insert_comfyui_controlnet(

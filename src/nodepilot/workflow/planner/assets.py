@@ -1,10 +1,10 @@
 """Rank only assets exposed by the installed loader nodes."""
 
-import json
 import re
 from pathlib import Path, PureWindowsPath
 
 from ..comfyui_info import query_comfyui_info
+from ..parameters.lora import read_lora
 from ..workflow_editor.registry import NodeRegistry, asset_choices
 
 LOADERS = {
@@ -23,18 +23,8 @@ def _names(registry, role):
 
 
 def _metadata(path):
-    if path.suffix.lower() != ".safetensors":
-        return ""
-    try:
-        with path.open("rb") as file:
-            length = int.from_bytes(file.read(8), "little")
-            if not 0 < length <= 8_000_000:
-                return ""
-            meta = json.loads(file.read(length)).get("__metadata__", {})
-        return " ".join(str(meta.get(k, "")) for k in
-                        ("ss_base_model_version", "modelspec.architecture")).strip()
-    except (OSError, ValueError, AttributeError, RecursionError):
-        return ""
+    info = read_lora(path)
+    return " ".join((info["family"], info["architecture"])).strip() if info else ""
 
 
 def _family(text):

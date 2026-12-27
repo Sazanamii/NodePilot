@@ -1,4 +1,4 @@
-﻿# 开发阶段只定义策略，运行时尚未接入。off / observe / enforce
+﻿# off 走原 FastMCP；observe 只记录拟拦截操作；enforce 启用账本、只读缓存与限额校验
 runtime:
   version: 1
   rollout: "off"

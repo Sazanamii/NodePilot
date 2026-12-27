@@ -1,6 +1,6 @@
 ﻿# Runtime 多智能体协作任务单
 
-先读 [架构设计](runtime.md)、[项目规范](../AGENTS.md)、[共享契约](../src/nodepilot/runtime/contracts.py) 和 [预算草案](../runtime.yaml)。本次只搭建接口。下列任务均待实现，任务编号用于分工及提交，不代表新增 MCP 工具。
+先读 [架构设计](runtime.md)、[项目规范](../AGENTS.md)、[共享契约](../src/nodepilot/runtime/contracts.py) 和 [预算](../runtime.yaml)。首轮任务均已完成并接入，验证结果见 [验证报告](runtime-results.md)。任务编号用于分工及提交，不代表新增 MCP 工具。
 
 ## 第一批任务如何分配
 

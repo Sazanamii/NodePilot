@@ -16,6 +16,7 @@ class Record(BaseModel):
 class Task(Record):
     task_id: str = Field(min_length=1)
     mode: Mode
+    build_only: bool = False
     requested_images: int = Field(default=0, ge=0)
     workflow_revision: str | None = None
 
@@ -37,6 +38,8 @@ class Decision(Record):
 
 class Outcome(Record):
     state: Literal["success", "failed", "unknown", "no_improvement", "cancelled"]
+    workflow_revision: str | None = None
+    repair_fingerprint: str | None = None
     goal_met: bool = False
     error_fingerprint: str | None = None
     prompt_ids: tuple[str, ...] = ()

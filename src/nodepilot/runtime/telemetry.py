@@ -70,6 +70,16 @@ class SQLiteTelemetry:
                 ),
             )
 
+    def feedback(self, task_id: str, action_id: str, accepted: bool) -> bool:
+        if not self.settings.enabled:
+            return False
+        with closing(self._open()) as db, db:
+            cursor = db.execute(
+                "UPDATE events SET accepted=? WHERE task=? AND action=?",
+                (accepted, _key(task_id), _key(action_id)),
+            )
+            return cursor.rowcount > 0
+
     def summarize(self, task_id: str) -> dict:
         if not self.settings.enabled:
             return {"enabled": False}

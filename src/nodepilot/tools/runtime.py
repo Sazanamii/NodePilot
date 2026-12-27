@@ -142,7 +142,9 @@ class Call:
             mode=runtime.settings.default_mode,
             build_only=meta.get("build_only") is True,
         )
-        self.action_id = digest(str(meta.get("action_id") or uuid.uuid4()))
+        self.accepted = meta.get("accepted")
+        self.raw_action_id = str(meta.get("action_id") or uuid.uuid4())
+        self.action_id = digest(self.raw_action_id)
         payload = encode(dict(sorted(args.items())))
         self.input_chars = len(payload)
         self.fingerprint = digest(json.dumps(json.loads(payload), sort_keys=True))
@@ -234,7 +236,7 @@ class Call:
             self.runtime.stats.record(
                 Event(
                     task_id=self.task_key,
-                    action_id=self.action_id,
+                    action_id=self.raw_action_id,
                     tool=self.tool,
                     elapsed_ms=int((time.monotonic() - self.started) * 1000),
                     state=state,
@@ -247,8 +249,12 @@ class Call:
                     requested_images=data.get("requested_images", 0)
                     if self.tool == "batch_generate_comfyui" and self.args.get("execute")
                     else 0,
+                    accepted=self.accepted,
                 )
             )
+            if self.accepted is not None:
+                # Updates an earlier identical action row after approval.
+                self.runtime.stats.feedback(self.task_key, self.raw_action_id, self.accepted)
         except (OSError, sqlite3.Error, ValueError, TypeError):
             # Optional diagnostics must never turn a successful submit into a retry.
             pass
@@ -296,7 +302,11 @@ class RuntimeMCP(FastMCP):
         if not isinstance(options, dict):
             return {}
         if self.settings.rollout == "observe":
-            return {k: v for k, v in options.items() if k in ("task_id", "action_id", "build_only")}
+            return {
+                k: v
+                for k, v in options.items()
+                if k in ("task_id", "action_id", "build_only", "accepted")
+            }
         for field in ("task_id", "action_id"):
             if field in options and (
                 not isinstance(options[field], str) or not options[field].strip()
@@ -304,8 +314,9 @@ class RuntimeMCP(FastMCP):
                 raise WorkflowError(f"Invalid runtime {field}")
         if "action_id" in options and "task_id" not in options:
             raise WorkflowError("action_id requires task_id")
-        if "build_only" in options and type(options["build_only"]) is not bool:
-            raise WorkflowError("build_only must be a boolean")
+        for field in ("build_only", "accepted"):
+            if field in options and type(options[field]) is not bool:
+                raise WorkflowError(f"{field} must be a boolean")
         return options
 
     def formatter(self, call):

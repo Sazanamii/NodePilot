@@ -15,6 +15,7 @@ from nodepilot.runtime.config import YamlConfigLoader
 from nodepilot.runtime.hooks import sample
 from nodepilot.tools import register_tools
 from nodepilot.tools.runtime import RuntimeMCP, digest
+from nodepilot.workflow.errors import WorkflowError
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "runtime.yaml"
@@ -219,6 +220,41 @@ class Integration(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(calls, [False, True])
             self.assertEqual(await revision(), "v2")
             self.assertEqual(calls, [False, True])
+
+    async def test_acceptance_feedback(self):
+        server = self.server()
+        telemetry = self.settings.telemetry.model_copy(update={"enabled": True})
+        server.settings = server.settings.model_copy(update={"telemetry": telemetry})
+        server.stats.settings = telemetry
+        calls = []
+
+        @server.tool(name="get_comfyui_job")
+        def read(prompt_id: str) -> dict:
+            calls.append(prompt_id)
+            return dict(prompt_id=prompt_id, state="unknown")
+
+        server.ready()
+        with patch.object(server, "metadata", return_value={"task_id": "t", "action_id": "a"}):
+            await server.call_tool("get_comfyui_job", {"prompt_id": "p"})
+        with patch.object(
+            server,
+            "metadata",
+            return_value={"task_id": "t", "action_id": "a", "accepted": True},
+        ):
+            await server.call_tool("get_comfyui_job", {"prompt_id": "p"})
+        summary = server.stats.summarize("t")
+        self.assertEqual(calls, ["p", "p"])
+        self.assertEqual(summary["calls"], 1)
+        self.assertEqual(summary["feedback_count"], 1)
+        self.assertEqual(summary["accepted"], 1)
+        bad = SimpleNamespace(
+            request_context=SimpleNamespace(
+                meta=SimpleNamespace(nodepilot={"task_id": "t", "accepted": 1})
+            )
+        )
+        with patch.object(server, "get_context", return_value=bad):
+            with self.assertRaises(WorkflowError):
+                server.metadata()
 
     async def test_blocked_probe(self):
         server = self.server()

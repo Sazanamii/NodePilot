@@ -31,5 +31,10 @@ class TelemetryTests(unittest.TestCase):
             self.assertEqual(row["calls"], 1)
             self.assertIsNone(row["client_tokens"])
             self.assertNotIn(b"secret", path.read_bytes())
+            self.assertFalse(db.feedback("missing", "secret", True))
+            self.assertTrue(db.feedback("secret", "secret", True))
+            self.assertEqual(db.summarize("secret")["accepted"], 1)
+            self.assertEqual(db.summarize("secret")["feedback_count"], 1)
             now[0] += 86400
             self.assertEqual(db.summarize("secret")["calls"], 0)
+            self.assertFalse(db.feedback("secret", "secret", True))

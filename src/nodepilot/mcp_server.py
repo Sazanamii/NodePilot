@@ -13,6 +13,7 @@ def create_server():
         register_tools(server)
         return server
     from .tools.runtime import RuntimeMCP
+
     server = RuntimeMCP(settings, Path(".nodepilot/runtime"))
     register_tools(server)
     server.ready()

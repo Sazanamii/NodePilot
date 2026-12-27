@@ -1,11 +1,12 @@
 """ReadCache interface. See docs/runtime.md for ownership and acceptance criteria."""
-from collections import OrderedDict
-from threading import Lock
-from typing import Protocol
+
 import hashlib
 import json
 import re
 import time
+from collections import OrderedDict
+from threading import Lock
+from typing import ClassVar, Protocol
 
 from .config import CacheSettings
 from .contracts import Task
@@ -22,12 +23,20 @@ class ReadCache(Protocol):
 
 
 class ScopedReadCache:
-    SOURCES = {"get_comfyui_inventory": "inventory",
-               "get_comfyui_node_schema": "node_schema",
-               "get_comfyui_workflow": "workflow_summary"}
+    SOURCES: ClassVar = {
+        "get_comfyui_inventory": "inventory",
+        "get_comfyui_node_schema": "node_schema",
+        "get_comfyui_workflow": "workflow_summary",
+    }
 
-    def __init__(self, settings: CacheSettings, workspace: str, server: str,
-                 capacity: int = 128, clock=time.monotonic):
+    def __init__(
+        self,
+        settings: CacheSettings,
+        workspace: str,
+        server: str,
+        capacity: int = 128,
+        clock=time.monotonic,
+    ):
         if not workspace or not server or capacity < 1:
             raise ValueError("missing scope or invalid capacity")
         self.scope = (workspace, server)
@@ -68,8 +77,15 @@ class ScopedReadCache:
 
         def private(value):
             if isinstance(value, dict):
-                return any(re.search(r"token|secret|password|authorization|cookie|api.?key",
-                                     str(k), re.I) or private(v) for k, v in value.items())
+                return any(
+                    re.search(
+                        r"token|secret|password|authorization|cookie|api.?key",
+                        str(k),
+                        re.IGNORECASE,
+                    )
+                    or private(v)
+                    for k, v in value.items()
+                )
             return isinstance(value, (tuple, list)) and any(map(private, value))
 
         if ttl_seconds <= 0 or private(result):

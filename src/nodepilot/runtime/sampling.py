@@ -1,6 +1,7 @@
 """ReviewSampler interface. See docs/runtime.md for ownership and acceptance criteria."""
-from typing import Protocol
+
 import os
+from typing import Protocol
 
 from .config import SamplingSettings
 from .contracts import Task
@@ -31,8 +32,10 @@ class ReviewPlan:
             return []
         paths, hashes = set(), set()
         abnormal, normal = [], []
+
         def flagged(row):
             return bool(row.get("warnings") or row.get("valid") is False)
+
         for row in sorted(candidates, key=flagged, reverse=True):
             if not row.get("path") or row.get("role", "output") != "output":
                 continue
@@ -50,4 +53,4 @@ class ReviewPlan:
         if count <= 0:
             return abnormal[:limit]
         # Sample evenly across the run without opening images or using randomness.
-        return abnormal + [normal[(2*i+1)*len(normal)//(2*count)] for i in range(count)]
+        return abnormal + [normal[(2 * i + 1) * len(normal) // (2 * count)] for i in range(count)]

@@ -1,12 +1,14 @@
 """Shared immutable records. Only the integration owner changes this file."""
+
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt
 
 Mode = Literal["quick", "standard", "fine", "experiment"]
 Detail = Literal["summary", "normal", "full"]
-Resource = Literal["llm_decisions", "vision_reviews", "auto_repair", "extra_images",
-                   "probe_runs", "variants"]
+Resource = Literal[
+    "llm_decisions", "vision_reviews", "auto_repair", "extra_images", "probe_runs", "variants"
+]
 
 
 class Record(BaseModel):
@@ -66,6 +68,7 @@ class Event(Record):
 
 class Settlement(Record):
     """Cumulative actual costs. Unknown submissions keep their entire hold."""
+
     outcome: Outcome
     actual: dict[Resource, NonNegativeInt]
     submitted_images: NonNegativeInt = 0

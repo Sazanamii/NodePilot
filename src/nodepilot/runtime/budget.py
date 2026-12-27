@@ -1,15 +1,15 @@
 """BudgetLedger interface. See docs/runtime.md for ownership and acceptance criteria."""
-from contextlib import contextmanager
-from pathlib import Path
-from typing import Protocol
+
 import hashlib
 import json
 import sqlite3
 import uuid
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Protocol
 
 from .config import RuntimeSettings
-from .contracts import Action, Decision, Outcome, Task
-from .contracts import Settlement
+from .contracts import Action, Decision, Outcome, Settlement, Task
 
 
 class BudgetLedger(Protocol):
@@ -49,8 +49,10 @@ class SQLiteLedger:
         row = db.execute("SELECT mode FROM tasks WHERE task=?", (task_id,)).fetchone()
         if not row:
             raise KeyError(task_id)
-        left = {k.removeprefix("max_"): v for k, v in
-                self.settings.modes[row["mode"]].model_dump().items()}
+        left = {
+            k.removeprefix("max_"): v
+            for k, v in self.settings.modes[row["mode"]].model_dump().items()
+        }
         for row in db.execute("SELECT charged FROM actions WHERE task=?", (task_id,)):
             for key, amount in json.loads(row["charged"]).items():
                 left[key] = max(0, left[key] - amount)
@@ -64,24 +66,32 @@ class SQLiteLedger:
         payload = [task.workflow_revision, task.requested_images, action.model_dump()]
         fingerprint = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
         with self._transaction() as db:
-            previous = db.execute("SELECT * FROM actions WHERE task=? AND action=?",
-                                  (task.task_id, action.action_id)).fetchone()
+            previous = db.execute(
+                "SELECT * FROM actions WHERE task=? AND action=?", (task.task_id, action.action_id)
+            ).fetchone()
             if previous:
                 if previous["fingerprint"] != fingerprint:
                     return Decision(status="deny", reason="action_conflict")
-                return Decision(status="stop" if previous["final"] else "pending",
-                                reason="already_recorded", reservation_id=previous["reservation"])
-            db.execute("INSERT INTO tasks VALUES (?,?) ON CONFLICT(task) DO UPDATE SET mode=excluded.mode",
-                       (task.task_id, task.mode))
+                return Decision(
+                    status="stop" if previous["final"] else "pending",
+                    reason="already_recorded",
+                    reservation_id=previous["reservation"],
+                )
+            db.execute(
+                "INSERT INTO tasks VALUES (?,?) ON CONFLICT(task) DO UPDATE SET mode=excluded.mode",
+                (task.task_id, task.mode),
+            )
             left = self._remaining(db, task.task_id)
             for key, amount in action.cost.items():
                 if amount > left[key]:
                     return Decision(status="deny", reason=f"exhausted:{key}")
             rid = uuid.uuid4().hex
             planned = json.dumps(action.cost, sort_keys=True)
-            db.execute("""INSERT INTO actions(task,action,fingerprint,reservation,planned,charged)
+            db.execute(
+                """INSERT INTO actions(task,action,fingerprint,reservation,planned,charged)
                           VALUES (?,?,?,?,?,?)""",
-                       (task.task_id, action.action_id, fingerprint, rid, planned, planned))
+                (task.task_id, action.action_id, fingerprint, rid, planned, planned),
+            )
             return Decision(status="allow", reason="reserved", reservation_id=rid)
 
     def settle(self, reservation_id: str, outcome: Outcome) -> None:
@@ -92,8 +102,9 @@ class SQLiteLedger:
 
     def receipt(self, task_id: str, action_id: str) -> Settlement | None:
         with self._transaction() as db:
-            row = db.execute("SELECT receipt FROM actions WHERE task=? AND action=?",
-                             (task_id, action_id)).fetchone()
+            row = db.execute(
+                "SELECT receipt FROM actions WHERE task=? AND action=?", (task_id, action_id)
+            ).fetchone()
             return Settlement.model_validate_json(row[0]) if row and row[0] else None
 
     def _settle(self, rid, outcome, receipt):
@@ -115,12 +126,20 @@ class SQLiteLedger:
                     return
                 if row["final"]:
                     raise ValueError("already settled")
-                if (any(receipt.actual.get(k, 0) < n for k, n in old.actual.items())
-                        or receipt.completed_images < old.completed_images
-                        or receipt.submitted_images < old.submitted_images
-                        or not set(old.outcome.prompt_ids).issubset(outcome.prompt_ids)):
+                if (
+                    any(receipt.actual.get(k, 0) < n for k, n in old.actual.items())
+                    or receipt.completed_images < old.completed_images
+                    or receipt.submitted_images < old.submitted_images
+                    or not set(old.outcome.prompt_ids).issubset(outcome.prompt_ids)
+                ):
                     raise ValueError("lost previously confirmed work")
             final = outcome.state != "unknown"
-            db.execute("UPDATE actions SET charged=?, final=?, receipt=? WHERE reservation=?",
-                       (json.dumps(receipt.actual) if final else row["planned"],
-                        final, receipt.model_dump_json(), rid))
+            db.execute(
+                "UPDATE actions SET charged=?, final=?, receipt=? WHERE reservation=?",
+                (
+                    json.dumps(receipt.actual) if final else row["planned"],
+                    final,
+                    receipt.model_dump_json(),
+                    rid,
+                ),
+            )

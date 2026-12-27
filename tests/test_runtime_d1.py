@@ -1,20 +1,29 @@
 import tempfile
 import unittest
 from pathlib import Path
+
 from nodepilot.runtime.config import TelemetrySettings
-from nodepilot.runtime.telemetry import SQLiteTelemetry, Event
+from nodepilot.runtime.telemetry import Event, SQLiteTelemetry
 
 
 class TelemetryTests(unittest.TestCase):
     def test_privacy_and_expiry(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "stats.db"
-            event = Event(task_id="secret", action_id="secret", tool="secret", elapsed_ms=1,
-                          state="success", input_chars=4, output_chars=3)
+            event = Event(
+                task_id="secret",
+                action_id="secret",
+                tool="secret",
+                elapsed_ms=1,
+                state="success",
+                input_chars=4,
+                output_chars=3,
+            )
             now = [1]
             for enabled in (False, True):
-                db = SQLiteTelemetry(path, TelemetrySettings(enabled=enabled, retention_days=1),
-                                     clock=lambda:now[0])
+                db = SQLiteTelemetry(
+                    path, TelemetrySettings(enabled=enabled, retention_days=1), clock=lambda: now[0]
+                )
                 db.record(event)
                 self.assertEqual(path.exists(), enabled)
             db.record(event)

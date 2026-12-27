@@ -1,4 +1,5 @@
 """RuntimeCoordinator interface. See docs/runtime.md for ownership and acceptance criteria."""
+
 from typing import Protocol
 
 from .budget import BudgetLedger

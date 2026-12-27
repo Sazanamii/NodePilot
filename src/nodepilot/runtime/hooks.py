@@ -1,4 +1,5 @@
 """Context-local guards for client sampling. No active scope in CLI or off mode."""
+
 from contextvars import ContextVar
 
 from .contracts import Outcome

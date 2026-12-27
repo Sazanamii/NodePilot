@@ -1,4 +1,5 @@
 """ContextFormatter interface. See docs/runtime.md for ownership and acceptance criteria."""
+
 import json
 import re
 import secrets
@@ -19,17 +20,42 @@ _SECRET = re.compile(
     r"(token|apikey|password|passwd|secret|authorization|cookie|privatekey|base64|imagedata)$"
 )
 _PRIORITY = (
-    "status", "state", "ok", "success", "valid", "revision", "prompt_id", "batch_id",
-    "diagnostic_id", "task_id", "action_id", "node_id", "field", "code", "resume",
-    "resume_params", "recovery", "retry_params", "next_step", "next_action", "error",
-    "errors", "node_count", "workflow_path", "prompt_ids", "message",
+    "status",
+    "state",
+    "ok",
+    "success",
+    "valid",
+    "revision",
+    "prompt_id",
+    "batch_id",
+    "diagnostic_id",
+    "task_id",
+    "action_id",
+    "node_id",
+    "field",
+    "code",
+    "resume",
+    "resume_params",
+    "recovery",
+    "retry_params",
+    "next_step",
+    "next_action",
+    "error",
+    "errors",
+    "node_count",
+    "workflow_path",
+    "prompt_ids",
+    "message",
 )
 
 
 def _clean(value):
     if isinstance(value, dict):
-        return {str(k): _clean(v) for k, v in value.items()
-                if not _SECRET.search(re.sub("[^a-z0-9]", "", str(k).lower()))}
+        return {
+            str(k): _clean(v)
+            for k, v in value.items()
+            if not _SECRET.search(re.sub("[^a-z0-9]", "", str(k).lower()))
+        }
     if isinstance(value, (list, tuple)):
         return [_clean(v) for v in value]
     if isinstance(value, str):
@@ -83,7 +109,8 @@ class TaskContextFormatter:
             return data
         preview = self._preview(
             {k: v for k, v in data.items() if k != "canvas"},
-            limit, 160 if detail == "summary" else 640,
+            limit,
+            160 if detail == "summary" else 640,
         )
         if preview == data and _size(data) <= budget:
             return data
@@ -98,7 +125,8 @@ class TaskContextFormatter:
             elif key == "errors" and isinstance(data[key], list):
                 locations = [
                     {k: error[k] for k in ("node_id", "field", "code") if k in error}
-                    for error in data[key][:limit] if isinstance(error, dict)
+                    for error in data[key][:limit]
+                    if isinstance(error, dict)
                 ]
                 while locations and _size({**output, key: locations}) > budget:
                     locations.pop()
@@ -114,6 +142,11 @@ class TaskContextFormatter:
                         subset[name] = item
                 if subset:
                     output[key] = subset
+        # Do not spend more context on pagination than the source, except
+        # for explicit list caps and UI graphs that must remain whole.
+        capped = {"nodes", "candidates", "images", "files", "matches", "canvas"}
+        if not capped.intersection(data) and _size(data) <= _size(output):
+            return data
         if len(self._details) >= 16:
             self._details.pop(next(iter(self._details)))
         self._details[ref] = data
@@ -152,7 +185,9 @@ class TaskContextFormatter:
                 end -= 1
         # Oversized item: descend into its fields without serializing partial JSON.
         key = values[offset] if mapping else offset
-        pointer = dict(total=total, expand=key, next_offset=offset + 1 if offset + 1 < total else None)
+        pointer = dict(
+            total=total, expand=key, next_offset=offset + 1 if offset + 1 < total else None
+        )
         if _size(pointer) > budget:
             raise ValueError("detail key exceeds budget")
         return pointer
@@ -165,16 +200,22 @@ class TaskContextFormatter:
         if type(level) is not int or level not in range(4) or (level == 2 and node_id is None):
             raise ValueError("expected L0-L3 and node_id for L2")
         doc = WorkflowDocument(Path(), read_canvas(graph), graph)
-        view = dict(revision=doc.revision, node_count=len(doc.data),
-                    status="pending_seeds" if doc.pending() else "ready")
+        view = dict(
+            revision=doc.revision,
+            node_count=len(doc.data),
+            status="pending_seeds" if doc.pending() else "ready",
+        )
         if level == 1:
-            view.update(nodes=doc.summary()["nodes"],
-                        groups=[g.get("title") for g in graph.get("groups", [])])
+            view.update(
+                nodes=doc.summary()["nodes"],
+                groups=[g.get("title") for g in graph.get("groups", [])],
+            )
         elif level == 2:
             node = doc.summary(str(node_id))["nodes"][0]
             node["downstream"] = [
                 dict(node_id=str(link[3]), slot=link[4], output=link[2])
-                for link in graph["links"] if str(link[1]) == str(node_id)
+                for link in graph["links"]
+                if str(link[1]) == str(node_id)
             ]
             view["node"] = node
         elif level == 3:

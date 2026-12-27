@@ -5,7 +5,7 @@ from pathlib import Path
 
 from nodepilot.runtime.budget import SQLiteLedger
 from nodepilot.runtime.config import YamlConfigLoader
-from nodepilot.runtime.contracts import Task, Action, Outcome, Settlement
+from nodepilot.runtime.contracts import Action, Outcome, Settlement, Task
 
 
 def ledger(path):
@@ -35,8 +35,10 @@ class BudgetTests(unittest.TestCase):
 
     def test_race(self):
         barrier, queue = multiprocessing.Barrier(2), multiprocessing.Queue()
-        jobs = [multiprocessing.Process(target=compete, args=(self.path, key, barrier, queue))
-                for key in ("a", "b")]
+        jobs = [
+            multiprocessing.Process(target=compete, args=(self.path, key, barrier, queue))
+            for key in ("a", "b")
+        ]
         for job in jobs:
             job.start()
         for job in jobs:
@@ -59,11 +61,12 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(db.reserve(task, action("x")).status, "deny")
 
     def test_partial(self):
-        t = task.model_copy(update={"mode":"fine"})
+        t = task.model_copy(update={"mode": "fine"})
         a = action("a", vision_reviews=2, variants=3)
         self.assertEqual(self.db.reserve(t, a).status, "deny")
         self.assertEqual(self.db.remaining("task")["vision_reviews"], 4)
         rid = self.db.reserve(t, action("b", vision_reviews=3)).reservation_id
-        self.db.reconcile(rid, Settlement(outcome=Outcome(state="failed"),
-                                         actual={"vision_reviews":1}))
+        self.db.reconcile(
+            rid, Settlement(outcome=Outcome(state="failed"), actual={"vision_reviews": 1})
+        )
         self.assertEqual(self.db.remaining("task")["vision_reviews"], 3)

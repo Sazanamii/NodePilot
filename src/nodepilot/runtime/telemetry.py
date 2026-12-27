@@ -1,10 +1,11 @@
 """Telemetry interface. See docs/runtime.md for ownership and acceptance criteria."""
-from contextlib import closing
-from pathlib import Path
-from typing import Protocol
+
 import hashlib
 import sqlite3
 import time
+from contextlib import closing
+from pathlib import Path
+from typing import Protocol
 
 from .config import TelemetrySettings
 from .contracts import Event
@@ -35,29 +36,50 @@ class SQLiteTelemetry:
             task TEXT, action TEXT, stamp REAL, elapsed INTEGER, input INTEGER, output INTEGER,
             hit INTEGER, tokens INTEGER, failed INTEGER, llm INTEGER, images INTEGER,
             ordered INTEGER, extra INTEGER, accepted INTEGER, PRIMARY KEY(task,action))""")
-        db.execute("DELETE FROM events WHERE stamp <= ?",
-                   (self.clock() - self.settings.retention_days * 86400,))
+        db.execute(
+            "DELETE FROM events WHERE stamp <= ?",
+            (self.clock() - self.settings.retention_days * 86400,),
+        )
         return db
 
     def record(self, event: Event) -> None:
         if not self.settings.enabled:
             return
         with closing(self._open()) as db, db:
-            db.execute("INSERT OR IGNORE INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                       (_key(event.task_id), _key(event.action_id), self.clock(), event.elapsed_ms,
-                        event.input_chars, event.output_chars, event.cache_hit, event.client_tokens,
-                        event.state == "failed", event.llm_decisions, event.vision_reviews,
-                        event.requested_images, event.extra_images, event.accepted))
+            db.execute(
+                "INSERT OR IGNORE INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    _key(event.task_id),
+                    _key(event.action_id),
+                    self.clock(),
+                    event.elapsed_ms,
+                    event.input_chars,
+                    event.output_chars,
+                    event.cache_hit,
+                    event.client_tokens,
+                    event.state == "failed",
+                    event.llm_decisions,
+                    event.vision_reviews,
+                    event.requested_images,
+                    event.extra_images,
+                    event.accepted,
+                ),
+            )
 
     def summarize(self, task_id: str) -> dict:
         if not self.settings.enabled:
             return {"enabled": False}
         with closing(self._open()) as db, db:
             db.row_factory = sqlite3.Row
-            return dict(db.execute("""SELECT count(*) calls, total(elapsed) elapsed_ms,
+            return dict(
+                db.execute(
+                    """SELECT count(*) calls, total(elapsed) elapsed_ms,
                 total(input) input_chars, total(output) output_chars, total(hit) cache_hits,
                 CASE WHEN count(tokens)=count(*) THEN sum(tokens) END client_tokens,
                 total(failed) failures, total(llm) llm_decisions, total(images) vision_reviews,
                 total(ordered) requested_images, total(extra) extra_images,
                 count(accepted) feedback_count, sum(accepted) accepted
-                FROM events WHERE task=?""", (_key(task_id),)).fetchone())
+                FROM events WHERE task=?""",
+                    (_key(task_id),),
+                ).fetchone()
+            )

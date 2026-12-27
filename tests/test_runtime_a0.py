@@ -13,7 +13,9 @@ class Configuration(unittest.TestCase):
     def test_priority(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "custom.yaml"
-            path.write_text(CONFIG.read_text(encoding="utf8").replace('"off"', 'observe'), encoding="utf8")
+            path.write_text(
+                CONFIG.read_text(encoding="utf8").replace('"off"', "observe"), encoding="utf8"
+            )
             with patch.dict(os.environ, NODEPILOT_RUNTIME_PATH=str(path)):
                 self.assertEqual(YamlConfigLoader().load().rollout, "observe")
                 self.assertEqual(YamlConfigLoader().load(str(CONFIG)).rollout, "off")
@@ -21,9 +23,15 @@ class Configuration(unittest.TestCase):
     def test_invalid(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "bad.yaml"
-            for replacement in ("version: 1\n  version: 1", "unknown: 1", "version: -1",
-                                "version: 1\n  unknown: 1"):
-                path.write_text(CONFIG.read_text(encoding="utf8").replace("version: 1", replacement),
-                                encoding="utf8")
+            for replacement in (
+                "version: 1\n  version: 1",
+                "unknown: 1",
+                "version: -1",
+                "version: 1\n  unknown: 1",
+            ):
+                path.write_text(
+                    CONFIG.read_text(encoding="utf8").replace("version: 1", replacement),
+                    encoding="utf8",
+                )
                 with self.assertRaises(ValueError):
                     YamlConfigLoader().load(str(path))

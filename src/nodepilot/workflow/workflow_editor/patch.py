@@ -8,6 +8,7 @@ from ..connections import apply_connection
 from ..errors import WorkflowError
 from .canvas import CONTROL, update_widgets, SEEDS, make_node, read_canvas, widget_values
 from .sync import set_seed, sync_canvas
+from .locking import workflow_lock
 from .storage import _write_json_atomic, new_workflow_path
 from .registry import NodeRegistry
 from .document import _is_link, WorkflowDocument
@@ -66,7 +67,11 @@ def apply_workflow_patch(
     if create and layout_roles:
         from ..layout.service import arrange
         arrange(candidate, layout_roles)
-    _write_json_atomic(output, candidate.canvas, overwrite=overwrite and not create)
+    with workflow_lock(output):
+        # Compare the input again at commit time, including edits without base_hash.
+        if not create and WorkflowDocument.load(document.path).revision != document.revision:
+            raise WorkflowError("Workflow changed during edit; reload revision and retry")
+        _write_json_atomic(output, candidate.canvas, overwrite=overwrite and not create)
     return {
         "success": True,
         "valid": not validate_document(candidate, registry) if draft else True,

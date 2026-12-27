@@ -8,6 +8,7 @@ from ..workflow_editor.patch import prepare_patch
 from ..workflow_editor.registry import NodeRegistry
 
 from ..errors import WorkflowError
+from ..pose.maps import Pose, generated_map, save_pose
 from ..parameters import load_presets, resolve_sampling
 from ..workflow_editor import apply_workflow_patch
 
@@ -54,13 +55,15 @@ def compose_sdxl_workflow(
     refine_agent_params: dict[str, Any] | None = None,
     refine_user_params: dict[str, Any] | None = None,
     preview: bool = False,
+    pose: Pose | None = None,
 ) -> dict[str, Any]:
     """Build a new SDXL UI graph from a subject and optional independent effects.
 
     Use a bare workflow_path such as portrait.json to save in ComfyUI's
     default workflows folder. Only include a directory if explicitly requested.
-    Pass scene, action and lighting as text. For pose guidance provide both a
-    ComfyUI input image and a compatible OpenPose ControlNet filename. Detail
+    Default to pose keypoints plus pose_model for human gestures. Encode fingers.
+    Use pose_image instead of pose only for existing references. Generated skeleton
+    maps bypass detection. Use a compatible OpenPose ControlNet filename. Detail
     controls sharpening. background_top confines extra conditioning to the upper
     45% of the scene. refine_scale > 1 adds a second latent pass (up to 2x).
     Set preview=True for in-memory validation only. Omit seed to leave a draft. Never submits a job.
@@ -70,6 +73,11 @@ def compose_sdxl_workflow(
     """
     if not subject.strip() or not checkpoint.strip():
         raise WorkflowError("请提供主体描述和 SDXL 底模")
+    if pose is not None:
+        if pose_image:
+            raise WorkflowError("Choose pose or pose_image")
+        pose = Pose.model_validate(pose)
+        pose_image = pose.filename
     if bool(pose_image) != bool(pose_model):
         raise WorkflowError("姿态控制需要同时指定 pose_image 和 pose_model")
     if not 0 <= detail <= 5 or not 0 <= brightness <= 2:
@@ -101,7 +109,8 @@ def compose_sdxl_workflow(
     column = max(column, 2 if lora else 1)
     positive = add("positive", "CLIPTextEncode", column, clip=clip, text=text)
     negative_cond = add("negative", "CLIPTextEncode", column, clip=clip, text=negative)
-    latent = add("latent", "EmptyLatentImage", column, width=1024, height=1024, batch_size=1)
+    latent = add("latent", "EmptyLatentImage", column, width=pose.width if pose else 1024,
+                 height=pose.height if pose else 1024, batch_size=1)
     column += 1
     if background_top.strip():
         background = add("background", "CLIPTextEncode", column - 1,
@@ -113,11 +122,11 @@ def compose_sdxl_workflow(
         column += 2
     if pose_image:
         image = add("pose_image", "LoadImage", 0, image=pose_image)
-        pose = add("pose", "OpenposePreprocessor", 1, image=image)
+        guide = image if generated_map(pose_image) else add("pose", "OpenposePreprocessor", 1, image=image)
         control = add("controlnet", "ControlNetLoader", 0, control_net_name=pose_model)
         positive = add("pose_control", "ControlNetApplyAdvanced", column,
                        positive=positive, negative=negative_cond, control_net=control,
-                       image=pose, strength=0.8, start_percent=0.0, end_percent=1.0)
+                       image=guide, strength=0.8, start_percent=0.0, end_percent=1.0)
         negative_cond = [positive[0], 1]
         column += 1
     samples = add("sampler", "KSampler", column, model=model, positive=positive,
@@ -148,12 +157,19 @@ def compose_sdxl_workflow(
                       roles=graph.roles, output_path=None, success=False)
         if missing:
             return result
+        if pose:
+            registry.include_pose_image(pose.filename)
+            result["pose_image"] = pose.filename
         candidate, _, errors = prepare_patch(WorkflowDocument(Path(workflow_path), {}),
                                              graph.operations, registry, draft=seed is None)
         result.update(success=not errors, pending_seeds=candidate.pending(), errors=errors)
         return result
+    if pose:
+        save_pose(pose)
     result = apply_workflow_patch(workflow_path, graph.operations, create=True,
                                   draft=seed is None, object_info_path=object_info_path)
+    if pose:
+        result["pose_image"] = pose_image
     result["roles"] = graph.roles
     result["sampling"] = sampling
     return result

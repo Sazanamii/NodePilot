@@ -464,3 +464,13 @@ queued_rounds 表示前端确认入队的轮数。实际出图数以历史和保
 使用 compose_sdxl_workflow 或 create=true 新建时，workflow_path 只填文件名（如 portrait.json），NodePilot 会保存到 ComfyUI 根目录下的 user/default/workflows。命令行同样使用 --workflow portrait.json。后续编辑使用返回的完整 output_path。同名文件会被拒绝。
 
 自定义用户目录可通过 COMFYUI_WORKFLOWS_DIR 指定工作流文件夹。未设置时按 COMFYUI_ROOT 或自动发现的安装目录定位。显式指定目录的路径仍按原路径写入。
+
+### 用自然语言指定单人姿态
+
+用户只需描述动作，例如“全身站立，右手在脸旁比耶”。调用方 Agent 将描述转换为 intent.pose，调用 plan_comfyui_workflow，使用 auto_match=true 或指定兼容的 pose_model。支持 MCP sampling 的客户端也可只传目标与模型参数，由客户端模型填写姿态。缺少 sampling 时由调用方根据返回的 schema 填写坐标。
+
+规划预览不会写入 PNG。把 ready 返回的 arguments 和新文件名传给 compose_sdxl_workflow，保存时自动绘制骨架并接入 LoadImage → ControlNetApplyAdvanced。姿态宽高同时决定初始潜空间尺寸。已有参考照片可单独传 pose_image，走 OpenposePreprocessor。
+
+单独生成骨架可调用 generate_comfyui_pose，传 description 和 pose。也可运行 nodepilot pose-map --spec examples/jk-v-pose.json。默认写入 ComfyUI/input，可通过 COMFYUI_INPUT_DIR 指定实际输入目录。相同坐标复用同名文件。向已有图插入时使用返回的 pose_image 作为 image，设置 preprocessor=none。新文件在已打开的前端可能需要刷新才能出现在下拉列表中。
+
+坐标原点在左上角，x 向右、y 向下，均为 0 到 1。body 依次为鼻、颈、右肩肘腕、左肩肘腕、右髋膝踝、左髋膝踝、右眼、左眼、右耳、左耳。左右以人物自身为准，隐藏点用 null。right_hand 和 left_hand 可选，各按拇指到小指顺序填写 20 个点，每指从指根到指尖 4 点。腕点取自 body。示例见 examples/jk-v-pose.json。坐标控制二维骨架，遮挡和手指细节仍取决于模型。

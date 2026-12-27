@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Any
 
 from .health import graph_health
-from .registry import NodeRegistry
+from .registry import NodeRegistry, asset_choices
 from .document import _is_link, WorkflowDocument
 
 
@@ -122,6 +122,12 @@ def validate_document(
     if not document.data:
         errors.append(_error("", "nodes", "empty_graph", "工作流不能为空"))
     for node_id, node in document.data.items():
+        if node["class_type"] == "LoadImage":
+            from ..pose.maps import generated_map, input_dir
+            name = node["inputs"].get("image")
+            if generated_map(name) and name not in (asset_choices(registry.nodes.get("LoadImage", {}), "image") or []):
+                if (input_dir() / name).is_file():
+                    registry.include_pose_image(name)
         schema = registry.nodes.get(node["class_type"])
         if schema is None:
             errors.append(

@@ -96,6 +96,9 @@ def insert_comfyui_controlnet(
         raise WorkflowError("请选择控制权重和参考图")
     if not 0 <= start_percent < end_percent <= 1 or not math.isfinite(strength) or strength < 0:
         raise WorkflowError("控制强度必须非负，控制区间必须在 0 到 1 内且起点小于终点")
+    from ..pose.maps import generated_map
+    if generated_map(image) and preprocessor == "openpose":
+        preprocessor = "none"
     processors = {"openpose": "OpenposePreprocessor", "canny": "Canny", "none": None}
     if preprocessor not in processors:
         raise WorkflowError("不支持该预处理方式")

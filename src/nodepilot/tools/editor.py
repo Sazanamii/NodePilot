@@ -6,6 +6,7 @@ from ..workflow.canvas_bridge.history import list_comfyui_canvas_backups, restor
 from ..workflow.canvas_bridge.client import patch_comfyui_canvas
 from ..workflow.canvas_bridge import get_comfyui_canvas
 from ..workflow.composition.insert import insert_comfyui_controlnet, insert_comfyui_lora
+from .pose import generate_comfyui_pose
 from ..workflow.composition import compose_sdxl_workflow
 from ..workflow.connections import auto_connect_workflow
 
@@ -100,6 +101,7 @@ def apply_comfyui_workflow_patch(
 
 def register(mcp: FastMCP) -> None:
     mcp.tool(name="auto_connect_comfyui_workflow")(auto_connect_workflow)
+    mcp.tool()(generate_comfyui_pose)
     mcp.tool()(compose_sdxl_workflow)
     mcp.tool()(insert_comfyui_lora)
     mcp.tool()(insert_comfyui_controlnet)

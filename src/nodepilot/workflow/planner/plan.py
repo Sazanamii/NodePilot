@@ -2,6 +2,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..pose.maps import Pose
 from ..composition import compose_sdxl_workflow
 from ..errors import WorkflowError
 from .assets import match_assets
@@ -19,6 +20,7 @@ class Intent(BaseModel):
     background_top: str = ""
     use_lora: bool = False
     use_pose: bool = False
+    pose: Pose | None = None
     lora_strength: float = 0.8
     detail: float = Field(default=0, ge=0, le=5)
     brightness: float = Field(default=1, ge=0, le=2)
@@ -38,7 +40,11 @@ def plan_sdxl_workflow(
     assets = {"checkpoint": checkpoint}
     if intent.use_lora:
         assets["lora"] = lora
-    if intent.use_pose:
+    if intent.pose:
+        if pose_image:
+            return dict(status="blocked", reason="Choose generated pose or reference image")
+        assets["pose_model"] = pose_model
+    elif intent.use_pose:
         assets.update(pose_image=pose_image, pose_model=pose_model)
     result = dict(intent=intent.model_dump(), output_path=None)
     if auto_match and not intent.unsupported and not all(assets.values()):

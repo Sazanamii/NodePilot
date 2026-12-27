@@ -102,7 +102,7 @@ class AutomationTest(unittest.TestCase):
         features.write_text("features: {image_quality: {vision_review: true}}", encoding="utf8")
         with subprocess.Popen(
             [sys.executable, "-m", "nodepilot.mcp_server"],
-            env={**os.environ, "COMFYUI_URL": url, "NODEPILOT_FEATURES_PATH": str(features)},
+            env={**os.environ, "COMFYUI_INPUT_DIR": str(directory / "input"), "COMFYUI_URL": url, "NODEPILOT_FEATURES_PATH": str(features)},
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf8",
         ) as process:
             self.addCleanup(process.kill)
@@ -157,6 +157,22 @@ class AutomationTest(unittest.TestCase):
                 return result["structuredContent"]
 
             planner = "plan_comfyui_workflow"
+            pose = json.loads(Path("examples/jk-v-pose.json").read_text())
+            pose_plan = call(planner, goal="standing V sign", intent=dict(subject="woman", pose=pose),
+                             checkpoint="model", pose_model="pose.safetensors", object_info_path=str(schema))
+            self.assertEqual(pose_plan["status"], "ready", pose_plan)
+            self.assertFalse((directory / "input").exists())
+            posed = directory / "posed.json"
+            result = call("compose_sdxl_workflow", workflow_path=str(posed), seed=42, **pose_plan["arguments"])
+            self.assertTrue(result["success"], result)
+            saved = call("generate_comfyui_pose", description="standing V sign", pose=pose)
+            self.assertEqual(saved["pose_image"], result["pose_image"])
+            self.assertTrue(Path(saved["path"]).read_bytes().startswith(b"\x89PNG"))
+            canvas = json.loads(posed.read_text(encoding="utf8"))
+            ids = {n["type"]: n["id"] for n in canvas["nodes"]}
+            self.assertNotIn("OpenposePreprocessor", ids)
+            self.assertTrue(any(link[1] == ids["LoadImage"] and link[3] == ids["ControlNetApplyAdvanced"]
+                                for link in canvas["links"]))
             request = dict(goal="forest with LoRA", checkpoint="model", object_info_path=str(schema))
             missing = call(planner, **request)
             self.assertEqual(missing["missing_assets"], ["lora"])

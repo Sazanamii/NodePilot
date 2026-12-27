@@ -30,6 +30,16 @@ class NodeRegistry:
         self.nodes = nodes
         self.source = source
 
+    def include_pose_image(self, name):
+        spec = self.nodes.get("LoadImage", {}).get("input", {}).get("required", {}).get("image")
+        if not spec:
+            return
+        choices = spec[0]
+        if choices == "COMBO" and len(spec) > 1:
+            choices = spec[1].get("options")
+        if isinstance(choices, list) and name not in choices:
+            choices.append(name)
+
     @classmethod
     def load(
         cls,

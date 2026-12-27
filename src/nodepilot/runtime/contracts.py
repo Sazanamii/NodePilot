@@ -51,3 +51,13 @@ class Event(Record):
     output_chars: int = Field(ge=0)
     cache_hit: bool = False
     client_tokens: int | None = Field(default=None, ge=0)
+
+
+class Settlement(Record):
+    """Cumulative actual costs. Unknown submissions keep their entire hold."""
+    outcome: Outcome
+    actual: dict[Resource, NonNegativeInt]
+    submitted_images: NonNegativeInt = 0
+    completed_images: NonNegativeInt = 0
+    gpu_seconds: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+

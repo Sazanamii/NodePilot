@@ -25,6 +25,7 @@ from ..runtime.hooks import current_call
 from ..runtime.policy import RuntimePolicy
 from ..runtime.telemetry import SQLiteTelemetry
 from ..workflow.errors import WorkflowError
+from ..workflow.lora_training.templates import training_steps
 
 READS = {
     "get_comfyui_workflow",
@@ -175,8 +176,22 @@ class Call:
         cost = {}
         if self.tool == "experiment_comfyui_workflow":
             cost["variants"] = math.prod(map(len, self.args["axes"].values()))
+        elif self.tool == "start_lora_training":
+            try:
+                cost["training_steps"] = training_steps(self.args["template"])
+            except (OSError, ValueError):
+                self.would_block = True
+                if self.runtime.settings.rollout == "enforce":
+                    raise WorkflowError("pending: training_steps_unknown")
         elif self.tool == "probe_comfyui_workflow":
             cost["probe_runs"] = 1
+            limit = self.runtime.settings.modes[self.task.mode].max_probe_nodes
+            if len(self.args.get("node_ids") or []) > limit:
+                self.would_block = True
+                if self.runtime.settings.rollout == "enforce":
+                    raise WorkflowError(
+                        encode(dict(status="deny", reason="over_limit:probe_nodes", recovery={}))
+                    )
         if self.tool == "optimize_comfyui_workflow" and self.args.get("use_vision"):
             # Do not authorize an unbounded number of output images from a custom graph.
             limits = self.runtime.settings.modes[self.task.mode]

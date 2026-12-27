@@ -14,6 +14,9 @@ class Limits(Record):
     max_extra_images: NonNegativeInt
     max_probe_runs: NonNegativeInt
     max_variants: NonNegativeInt
+    max_gpu_seconds: NonNegativeInt
+    max_training_steps: NonNegativeInt
+    max_probe_nodes: NonNegativeInt
 
 
 class ContextSettings(Record):

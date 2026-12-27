@@ -7,7 +7,14 @@ from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt
 Mode = Literal["quick", "standard", "fine", "experiment"]
 Detail = Literal["summary", "normal", "full"]
 Resource = Literal[
-    "llm_decisions", "vision_reviews", "auto_repair", "extra_images", "probe_runs", "variants"
+    "llm_decisions",
+    "vision_reviews",
+    "auto_repair",
+    "extra_images",
+    "probe_runs",
+    "variants",
+    "gpu_seconds",
+    "training_steps",
 ]
 
 

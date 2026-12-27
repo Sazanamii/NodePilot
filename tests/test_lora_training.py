@@ -7,6 +7,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from nodepilot.workflow.lora_training import jobs as training
+from nodepilot.workflow.lora_training import templates
 
 
 class TrainingTest(unittest.TestCase):
@@ -32,6 +33,14 @@ class TrainingTest(unittest.TestCase):
                 time.sleep(0.05)
             self.assertEqual(status["state"], expected, status)
             self.assertIn("mock run", status["log_tail"])
+
+    def test_training_steps(self):
+        with patch.object(templates, "_recipe", return_value={"max_train_steps": "50"}):
+            self.assertEqual(templates.training_steps("train_test_50"), 50)
+        for value in (None, "", "0", "-1", "steps"):
+            with patch.object(templates, "_recipe", return_value={"max_train_steps": value}):
+                with self.assertRaises(ValueError):
+                    templates.training_steps("train_test_50")
 
     def test_conflicts(self):
         with self.assertRaises(ValueError):

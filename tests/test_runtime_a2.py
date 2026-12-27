@@ -279,6 +279,55 @@ class Integration(unittest.IsolatedAsyncioTestCase):
         result = await task
         self.assertTrue(json.loads(result[0].text)["released"])
 
+    async def test_training_and_probe_limits(self):
+        server = self.server()
+        calls = []
+
+        @server.tool(name="start_lora_training")
+        def train(template: str, output_name: str) -> dict:
+            calls.append(template)
+            return dict(job_id="j", pid=1, output="o", log="l")
+
+        @server.tool(name="probe_comfyui_workflow")
+        def probe(node_ids: list[str], execute: bool = False) -> dict:
+            calls.append(len(node_ids))
+            return dict(status="blocked", submitted=False)
+
+        server.ready()
+        meta = {"task_id": "t", "action_id": "a"}
+        with patch.object(server, "metadata", return_value=meta):
+            with patch("nodepilot.tools.runtime.training_steps", return_value=1600):
+                with self.assertRaisesRegex(Exception, "training_steps"):
+                    await server.call_tool(
+                        "start_lora_training", {"template": "x", "output_name": "y"}
+                    )
+            with patch("nodepilot.tools.runtime.training_steps", side_effect=ValueError):
+                with self.assertRaisesRegex(Exception, "training_steps_unknown"):
+                    await server.call_tool(
+                        "start_lora_training", {"template": "x", "output_name": "y"}
+                    )
+            with self.assertRaisesRegex(Exception, "over_limit:probe_nodes"):
+                await server.call_tool(
+                    "probe_comfyui_workflow",
+                    {"node_ids": [str(i) for i in range(9)], "execute": True},
+                )
+            await server.call_tool(
+                "probe_comfyui_workflow",
+                {"node_ids": [str(i) for i in range(8)], "execute": True},
+            )
+        self.assertEqual(calls, [8])
+        self.assertEqual(server.ledger.remaining(digest("t"))["probe_runs"], 1)
+        server.settings = self.settings.model_copy(
+            update={"rollout": "enforce", "default_mode": "experiment"}
+        )
+        server.ready()
+        with patch.object(server, "metadata", return_value={"task_id": "u", "action_id": "b"}):
+            with patch("nodepilot.tools.runtime.training_steps", return_value=1500):
+                await server.call_tool(
+                    "start_lora_training", {"template": "x", "output_name": "y"}
+                )
+        self.assertEqual(server.ledger.remaining(digest("u"))["training_steps"], 4500)
+
     async def test_blocked_probe(self):
         server = self.server()
 

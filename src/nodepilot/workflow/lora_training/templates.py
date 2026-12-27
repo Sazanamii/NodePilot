@@ -63,6 +63,14 @@ def list_lora_templates() -> dict[str, Any]:
     return {"directory": str(folder), "templates": recipes}
 
 
+def training_steps(template: str) -> int:
+    """Read the fixed max_train_steps of a local recipe for budget estimation."""
+    value = _recipe(template).get("max_train_steps")
+    if value is None or not value.isdecimal() or int(value) <= 0:
+        raise ValueError(f"Template {template} has no positive max_train_steps")
+    return int(value)
+
+
 def plan_lora_training(template: str, output_name: str) -> dict[str, Any]:
     """Preview a local sd-scripts run. Use a fresh weight basename without extension."""
     if not re.fullmatch(r"[\w-]{1,100}", output_name) or re.fullmatch(

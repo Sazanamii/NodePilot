@@ -18,3 +18,15 @@ class PolicyTests(unittest.TestCase):
         for tool in ("submit_comfyui_workflow", "start_lora_training", "disabled"):
             a = Action(action_id="x", tool=tool, origin="automatic")
             self.assertEqual(policy.evaluate(task, a).status, "deny")
+        requested = Task(task_id="t", mode="standard")
+        over = Action(
+            action_id="train",
+            tool="start_lora_training",
+            origin="requested",
+            cost={"training_steps": 1501},
+        )
+        self.assertEqual(policy.evaluate(requested, over).reason, "over_limit:training_steps")
+        fits = over.model_copy(update={"cost": {"training_steps": 1500}})
+        self.assertEqual(policy.evaluate(requested, fits).status, "allow")
+        gpu = over.model_copy(update={"cost": {"gpu_seconds": 601}})
+        self.assertEqual(policy.evaluate(requested, gpu).reason, "over_limit:gpu_seconds")

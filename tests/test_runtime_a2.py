@@ -151,6 +151,46 @@ class Integration(unittest.IsolatedAsyncioTestCase):
                 await server.call_tool("experiment_comfyui_workflow", args)
         self.assertEqual(calls, [1])
 
+    async def test_auto_reconcile_from_status(self):
+        server = self.server()
+
+        @server.tool(name="experiment_comfyui_workflow")
+        def experiment(axes: dict, execute: bool) -> dict:
+            return dict(
+                status="partial",
+                batch_id="batch",
+                jobs=[dict(state="pending", prompt_id="p"), dict(state="unknown")],
+            )
+
+        @server.tool(name="get_comfyui_batch_status")
+        def status(batch_id: str) -> dict:
+            return dict(
+                batch_id=batch_id,
+                requested=1,
+                untracked=0,
+                jobs=[dict(state="success", prompt_id="p")],
+                counts={"success": 1},
+            )
+
+        server.settings = self.settings.model_copy(
+            update={"rollout": "enforce", "default_mode": "experiment"}
+        )
+        server.ready()
+        args = {"axes": {"a": [1, 2, 3], "b": [4, 5]}, "execute": True}
+        with patch.object(server, "metadata", return_value=dict(task_id="t", action_id="a")):
+            await server.call_tool("experiment_comfyui_workflow", args)
+        receipt = server.ledger.receipt(digest("t"), digest("a") + ":execute")
+        self.assertEqual(receipt.outcome.state, "unknown")
+        self.assertEqual(server.ledger.remaining(digest("t"))["variants"], 2)
+        with patch.object(server, "metadata", return_value=dict(task_id="t")):
+            for _ in range(2):
+                await server.call_tool("get_comfyui_batch_status", {"batch_id": "batch"})
+        self.assertEqual(server.ledger.remaining(digest("t"))["variants"], 7)
+        receipt = server.ledger.receipt(digest("t"), digest("a") + ":execute")
+        self.assertEqual(receipt.outcome.state, "success")
+        self.assertEqual(receipt.outcome.prompt_ids, ("p",))
+        self.assertEqual(receipt.actual, {"variants": 1})
+
     async def test_blocked_probe(self):
         server = self.server()
 

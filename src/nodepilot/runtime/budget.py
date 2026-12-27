@@ -107,6 +107,70 @@ class SQLiteLedger:
             ).fetchone()
             return Settlement.model_validate_json(row[0]) if row and row[0] else None
 
+    def reconcile_unknown(self, task_id: str, outcome: Outcome) -> int:
+        """Confirm unknown holds for this task using matching terminal business IDs.
+
+        Stored partial actuals are kept, unused holds are released, and conflicting
+        business IDs never merge. Repeated confirmations are no-ops.
+        """
+        if outcome.state == "unknown" or not (
+            outcome.prompt_ids or outcome.batch_id or outcome.job_id
+        ):
+            return 0
+        confirmed = 0
+        with self._transaction() as db:
+            rows = db.execute(
+                "SELECT reservation, receipt FROM actions WHERE task=? AND final=0",
+                (task_id,),
+            ).fetchall()
+            for row in rows:
+                if not row["receipt"]:
+                    continue
+                receipt = Settlement.model_validate_json(row["receipt"])
+                old = receipt.outcome
+                if old.state != "unknown":
+                    continue
+                merged = self._merge_unknown(old, outcome)
+                if merged is None:
+                    continue
+                updated = receipt.model_copy(update={"outcome": merged})
+                db.execute(
+                    "UPDATE actions SET charged=?, final=1, receipt=? "
+                    "WHERE reservation=? AND final=0",
+                    (
+                        json.dumps(updated.actual),
+                        updated.model_dump_json(),
+                        row["reservation"],
+                    ),
+                )
+                confirmed += 1
+        return confirmed
+
+    @staticmethod
+    def _merge_unknown(old: Outcome, new: Outcome) -> Outcome | None:
+        if (old.batch_id and new.batch_id and old.batch_id != new.batch_id) or (
+            old.job_id and new.job_id and old.job_id != new.job_id
+        ):
+            return None
+        matches = (
+            bool(old.batch_id and old.batch_id == new.batch_id)
+            or bool(old.job_id and old.job_id == new.job_id)
+            or bool(set(old.prompt_ids) & set(new.prompt_ids))
+        )
+        if not matches:
+            return None
+        return new.model_copy(
+            update=dict(
+                workflow_revision=new.workflow_revision or old.workflow_revision,
+                repair_fingerprint=new.repair_fingerprint or old.repair_fingerprint,
+                goal_met=new.goal_met or old.goal_met,
+                error_fingerprint=new.error_fingerprint or old.error_fingerprint,
+                batch_id=new.batch_id or old.batch_id,
+                job_id=new.job_id or old.job_id,
+                prompt_ids=tuple(dict.fromkeys((*old.prompt_ids, *new.prompt_ids))),
+            )
+        )
+
     def _settle(self, rid, outcome, receipt):
         with self._transaction() as db:
             row = db.execute("SELECT * FROM actions WHERE reservation=?", (rid,)).fetchone()

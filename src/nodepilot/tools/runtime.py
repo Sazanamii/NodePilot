@@ -86,6 +86,47 @@ def outcome_for(data):
     )
 
 
+TERMINAL_STATES = {"success", "error", "interrupted", "cancelled", "rejected"}
+
+
+def confirmation(tool, data):
+    """Map a terminal read result to an Outcome with its external business IDs."""
+    if not isinstance(data, dict):
+        return None
+    if tool in ("get_comfyui_job", "wait_comfyui_job"):
+        prompt_id, state = data.get("prompt_id"), data.get("state")
+        if not isinstance(prompt_id, str) or not prompt_id or state not in TERMINAL_STATES:
+            return None
+        mapped = "success" if state == "success" else "cancelled" if state == "cancelled" else "failed"
+        return Outcome(state=mapped, prompt_ids=(prompt_id,))
+    if tool == "get_comfyui_batch_status":
+        batch_id, jobs = data.get("batch_id"), data.get("jobs")
+        if not isinstance(batch_id, str) or not batch_id or not isinstance(jobs, list) or not jobs:
+            return None
+        if data.get("untracked", 0) not in (0, None):
+            return None
+        states = [job.get("state") if isinstance(job, dict) else None for job in jobs]
+        if any(state not in TERMINAL_STATES for state in states):
+            return None
+        if all(state == "success" for state in states):
+            state = "success"
+        elif all(state == "cancelled" for state in states):
+            state = "cancelled"
+        else:
+            state = "failed"
+        prompt_ids = tuple(
+            job["prompt_id"] for job in jobs if isinstance(job.get("prompt_id"), str)
+        )
+        return Outcome(state=state, batch_id=batch_id, prompt_ids=prompt_ids)
+    if tool == "get_lora_job":
+        job_id, state = data.get("job_id"), data.get("state")
+        if not isinstance(job_id, str) or state not in ("success", "error", "cancelled"):
+            return None
+        mapped = "success" if state == "success" else "cancelled" if state == "cancelled" else "failed"
+        return Outcome(state=mapped, job_id=job_id)
+    return None
+
+
 class Call:
     def __init__(self, runtime, tool, args, meta):
         self.runtime = runtime
@@ -231,6 +272,18 @@ class RuntimeMCP(FastMCP):
             self.settings, RuntimePolicy(self.settings, tuple(self.names)), self.ledger
         )
 
+    def confirm(self, task_id, tool, data):
+        if self.ledger is None:
+            return
+        outcome = confirmation(tool, data)
+        if outcome is None:
+            return
+        try:
+            self.ledger.reconcile_unknown(task_id, outcome)
+        except (sqlite3.Error, ValueError):
+            # Reconciliation is advisory; a read result must still be returned.
+            pass
+
     def metadata(self):
         try:
             meta = self.get_context().request_context.meta
@@ -309,6 +362,8 @@ class RuntimeMCP(FastMCP):
                         call.finish(reserved, data, outcome)
                     if key and key == call.cache_key():
                         self.cache.put(key, data, 60)
+                if isinstance(data, dict):
+                    self.confirm(call.task.task_id, tool, data)
                 if reserved:
                     state = outcome.state
                 else:

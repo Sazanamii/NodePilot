@@ -70,3 +70,33 @@ class BudgetTests(unittest.TestCase):
             rid, Settlement(outcome=Outcome(state="failed"), actual={"vision_reviews": 1})
         )
         self.assertEqual(self.db.remaining("task")["vision_reviews"], 3)
+
+    def test_auto_reconcile(self):
+        t = task.model_copy(update={"mode": "experiment"})
+        rid = self.db.reserve(t, action("exp", variants=4, vision_reviews=2)).reservation_id
+        self.db.reconcile(
+            rid,
+            Settlement(
+                outcome=Outcome(state="unknown", batch_id="b"),
+                actual={"variants": 1, "vision_reviews": 2},
+            ),
+        )
+        self.assertEqual(self.db.remaining("task")["variants"], 4)
+        self.assertEqual(self.db.reconcile_unknown("task", Outcome(state="unknown", batch_id="b")), 0)
+        self.assertEqual(self.db.reconcile_unknown("other", Outcome(state="success", batch_id="b")), 0)
+        self.assertEqual(self.db.reconcile_unknown("task", Outcome(state="success", batch_id="c")), 0)
+        self.assertEqual(self.db.reconcile_unknown("task", Outcome(state="success", job_id="j")), 0)
+        outcome = Outcome(state="success", batch_id="b", prompt_ids=("p",))
+        self.assertEqual(self.db.reconcile_unknown("task", outcome), 1)
+        self.assertEqual(self.db.reconcile_unknown("task", outcome), 0)
+        self.assertEqual(self.db.remaining("task")["variants"], 7)
+        self.assertEqual(self.db.remaining("task")["vision_reviews"], 6)
+        receipt = self.db.receipt("task", "exp")
+        self.assertEqual(receipt.outcome.state, "success")
+        self.assertEqual(receipt.outcome.prompt_ids, ("p",))
+        self.assertEqual(receipt.actual, {"variants": 1, "vision_reviews": 2})
+        self.assertEqual(self.db.reserve(t, action("exp", variants=4, vision_reviews=2)).status, "stop")
+        solo = self.db.reserve(t, action("solo", llm_decisions=1)).reservation_id
+        self.db.settle(solo, Outcome(state="unknown"))
+        self.assertEqual(self.db.reconcile_unknown("task", outcome), 0)
+        self.assertEqual(self.db.receipt("task", "solo").outcome.state, "unknown")

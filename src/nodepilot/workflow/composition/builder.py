@@ -89,6 +89,8 @@ def compose_sdxl_workflow(
     Explicit user_params override the profile. Agent suggestions do not replace it when
     the matching pass uses its default preset. Use the configured scale when
     refine_scale is omitted. Inspect the decoded result before adding local repair.
+    Two passes save both the base image and the finished image. The first
+    decode is a side branch and the second sampler uses the original latent.
     Set preview=True for in-memory validation only. Omit seed to leave a draft. Never submits a job.
     Sampling defaults come from presets.yaml. Put suggested steps, cfg,
     sampler_name, scheduler and denoise in agent_params. Reserve user_params
@@ -200,6 +202,10 @@ def compose_sdxl_workflow(
         column += 1
     samples = add("sampler", "KSampler", column, model=model, positive=positive,
                   negative=negative_cond, latent_image=latent, **sampling["sampler"]["values"])
+    if second_pass:
+        first_image = add("base_decode", "VAEDecode", column + 1, samples=samples, vae=vae)
+        add("base_output", "SaveImage", column + 2, images=first_image,
+            filename_prefix="NodePilot/stage1")
     scaled = samples
     if refine_scale > 1:
         scaled = add("upscale", "LatentUpscaleBy", column + 1, samples=samples,
@@ -220,7 +226,8 @@ def compose_sdxl_workflow(
     if detail:
         image = add("detail", "ImageSharpen", column, image=image, alpha=detail)
         column += 1
-    add("output", "SaveImage", column, images=image, filename_prefix="NodePilot")
+    add("output", "SaveImage", column, images=image,
+        filename_prefix="NodePilot/stage2" if second_pass else "NodePilot")
     if seed is not None:
         graph.operations.append(dict(op="set_seeds", seed=seed))
     if preview:

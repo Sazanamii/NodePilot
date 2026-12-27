@@ -71,7 +71,12 @@ async def optimize(doc, run_dir, output_dir, goal, limit, timeout, schema, revie
                 return history.save("timeout")
             if job["state"] != "success":
                 return history.save("job_failed", job_state=job["state"], errors=job.get("errors", []))
-            paths = output_paths(job.get("outputs", {}), root)
+            outputs = job.get("outputs", {})
+            # Compare finished images only, regardless of the execution order.
+            final = {key: value for key, value in outputs.items()
+                     if doc.data.get(str(key), {}).get("inputs", {}).get("filename_prefix")
+                     == "NodePilot/stage2"}
+            paths = output_paths(final or outputs, root)
             if not paths:
                 return history.save("no_output")
             image = await anyio.to_thread.run_sync(history.capture, paths)

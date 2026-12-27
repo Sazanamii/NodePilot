@@ -498,6 +498,8 @@ get_comfyui_inventory 增加 controlnet、upscale_models、vae、embeddings。mo
 
 Animagine XL 4.0 Opt 默认采用 [同尺寸精修](docs/linework.md)。不指定尺寸或姿态时，默认双阶段使用 1152×1728。可用 width、height 和 refine_user_params 调整，或以 two_pass=false 单次生成。
 
+双阶段工作流会分别保存首轮图和最终图，文件前缀为 `NodePilot/stage1` 和 `NodePilot/stage2`。首轮解码独立分支不回编码，第二轮继续使用潜空间。单阶段仍只保存一张。自动优化优先审核最终图。
+
 其他底模可设置 intent.two_pass=true，直接调用 compose_sdxl_workflow 时传 two_pass=true。通用方案默认放大 1.25 倍，使用 nearest-exact，再按 baseline_refine 采样 20 步，CFG 5，降噪 0.35。可以通过 refine_scale、upscale_method 和 refine_user_params 调整。姿态控制用于第一阶段，第二阶段使用原始文本条件。未启用两阶段且没有指定放大时仍为单次采样。
 
 examples/jk-v-sign-baseline.json 沿用 V3 的节点 8、9、10 和种子，节点 19 解码后直接保存。原始分辨率 832×1216，输出 1040×1520。需要将 examples/jk-v-pose.png 放入 ComfyUI/input。对照时保持两份工作流首轮和次轮的种子、批量大小一致，比较对应序号的图片。

@@ -13,6 +13,19 @@ class LineworkTests(unittest.TestCase):
         nodes = {op["node_id"]: op for op in save.call_args.args[1] if op["op"] == "add_node"}
         return {role: nodes[key]["inputs"] for role, key in result["roles"].items()}, nodes
 
+    def test_each_pass_saves_its_own_image(self):
+        for options in ({}, {"refine_scale": 1.5}):
+            graph, nodes = self.build(**options)
+            self.assertEqual(graph["base_output"]["filename_prefix"], "NodePilot/stage1")
+            self.assertEqual(graph["output"]["filename_prefix"], "NodePilot/stage2")
+            for save, sampler in (("base_output", "sampler"), ("output", "refine")):
+                decode = nodes[graph[save]["images"][0]]
+                self.assertEqual(decode["class_type"], "VAEDecode")
+                self.assertEqual(nodes[decode["inputs"]["samples"][0]]["inputs"], graph[sampler])
+        graph, nodes = self.build(two_pass=False)
+        self.assertEqual(sum(n["class_type"] == "SaveImage" for n in nodes.values()), 1)
+        self.assertEqual(graph["output"]["filename_prefix"], "NodePilot")
+
     def test_native_wiring(self):
         graph, nodes = self.build(width=1152, height=1728)
         self.assertNotIn("upscale", graph)

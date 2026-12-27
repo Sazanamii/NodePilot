@@ -38,7 +38,9 @@ def arrange(doc, roles=None):
             n = nodes[k]
             label = LABELS.get(n["type"], n["type"])
             label = {"positive":"\u6b63\u5411\u63d0\u793a\u8bcd", "negative":"\u8d1f\u5411\u63d0\u793a\u8bcd",
-                     "sampler":"\u57fa\u7840\u91c7\u6837", "refine":"\u9ad8\u6e05\u7ec6\u5316"}.get(titles.get(k),label)
+                     "sampler":"\u57fa\u7840\u91c7\u6837", "refine":"\u9ad8\u6e05\u7ec6\u5316",
+                     "base_decode": "首轮解码", "base_output": "保存首轮图",
+                     "output": "保存成图"}.get(titles.get(k),label)
             n.setdefault("title", label)
             n["pos"] = [x,y]
             labels.append(n["title"] or label)

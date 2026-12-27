@@ -5,6 +5,8 @@ from pathlib import Path
 from typing import Any
 
 from ..errors import WorkflowError
+from ..parameters import load_presets, resolve_sampling
+from ..parameters.resolver import sampling_profile
 from ..image_quality.analysis import load_image
 from ..pose.maps import input_dir
 from ..workflow_editor.document import WorkflowDocument
@@ -59,9 +61,14 @@ def compose_comfyui_region_repair(
     latent = add("encode", "VAEEncode", 3, pixels=zoom, vae=vae)
     positive = add("positive", "CLIPTextEncode", 3, clip=clip, text=prompt)
     neg = add("negative", "CLIPTextEncode", 3, clip=clip, text=negative)
+    config = load_presets()
+    preset = sampling_profile(config, checkpoint).get("refine")
+    if preset:
+        params = resolve_sampling(config, preset=preset, user_params={"denoise": denoise})["sampler"]["values"]
+    else:
+        params = dict(steps=20, cfg=5.0, sampler_name="dpmpp_2m", scheduler="karras", denoise=denoise)
     local = add("repair", "KSampler", 4, model=model, positive=positive, negative=neg,
-                latent_image=latent, seed=seed, steps=20, cfg=5.0, sampler_name="dpmpp_2m",
-                scheduler="karras", denoise=denoise)
+                latent_image=latent, seed=seed, **params)
     decoded = add("decode", "VAEDecode", 5, samples=local, vae=vae)
     patch = add("restore_size", "ImageScale", 6, image=decoded, width=w, height=h,
                 upscale_method="area" if scale >= 1 else "bicubic", crop="disabled")
@@ -75,7 +82,7 @@ def compose_comfyui_region_repair(
     registry.include_input_image(name)
     candidate, _, errors = prepare_patch(WorkflowDocument(path, {}), graph.operations, registry)
     result = dict(status="blocked" if errors else "preview", errors=errors, image_hash=digest,
-                  crop=[x,y,w,h], sampling_size=[tw,th], roles=graph.roles, output_path=None)
+                  crop=[x,y,w,h], sampling_size=[tw,th], sampling=params, roles=graph.roles, output_path=None)
     if errors or not apply:
         return result
     target = input_dir() / name

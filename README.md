@@ -496,7 +496,9 @@ get_comfyui_inventory 增加 controlnet、upscale_models、vae、embeddings。mo
 
 ### 两阶段高清生成与局部修复
 
-规划时设置 intent.two_pass=true，直接调用 compose_sdxl_workflow 时传 two_pass=true。使用项目 presets.yaml 时，默认放大 1.25 倍，使用 nearest-exact，再按 baseline_refine 采样 20 步，CFG 5，降噪 0.35。可以通过 refine_scale、upscale_method 和 refine_user_params 调整。姿态控制用于第一阶段，第二阶段使用原始文本条件。未启用两阶段且没有指定放大时仍为单次采样。
+使用项目 presets.yaml 时，animagine-xl-4.0-opt.safetensors 默认采用两阶段。普通生成和姿态控制首轮均采用 animagine_f（dpmpp_3m_sde_gpu、sgm_uniform、36 步、CFG 5.5）。随后以 nearest-exact 放大 1.5 倍，采用 animagine_detail（dpmpp_2m_sde_gpu、karras、26 步、CFG 4.5、降噪 0.32）。局部修复使用同一细化方案，保留独立 denoise。默认方案优先于 Agent 建议。显式 preset 和 refine_preset 可切换方案，user_params 和 refine_user_params 可覆盖单项。只需首轮时传 two_pass=false 并保持 refine_scale=1。旧 JSON 和手工 Patch 不会被重写。
+
+其他底模可设置 intent.two_pass=true，直接调用 compose_sdxl_workflow 时传 two_pass=true。通用方案默认放大 1.25 倍，使用 nearest-exact，再按 baseline_refine 采样 20 步，CFG 5，降噪 0.35。可以通过 refine_scale、upscale_method 和 refine_user_params 调整。姿态控制用于第一阶段，第二阶段使用原始文本条件。未启用两阶段且没有指定放大时仍为单次采样。
 
 examples/jk-v-sign-baseline.json 沿用 V3 的节点 8、9、10 和种子，节点 19 解码后直接保存。原始分辨率 832×1216，输出 1040×1520。需要将 examples/jk-v-pose.png 放入 ComfyUI/input。对照时保持两份工作流首轮和次轮的种子、批量大小一致，比较对应序号的图片。
 

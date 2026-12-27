@@ -45,3 +45,23 @@ class SamplingTest(unittest.TestCase):
             resolve_sampling(self.config, agent_params={"steps": 30})
         with self.assertRaises(WorkflowError):
             load_presets("missing-config-for-sampling-test.yaml")
+
+    def test_animagine_quality_profile(self):
+        checkpoint = r"anime\Animagine-XL-4.0-Opt.safetensors"
+        for guided in (True, False):
+            result = resolve_sampling(self.config, checkpoint=checkpoint, guided=guided,
+                                      two_pass=True, agent_params={"steps": 20, "scheduler": "beta"})
+            self.assertEqual(result["sampler"]["values"], dict(
+                sampler_name="dpmpp_3m_sde_gpu", scheduler="sgm_uniform", steps=36,
+                cfg=5.5, denoise=1.0))
+            self.assertEqual(result["refine"]["values"], dict(
+                sampler_name="dpmpp_2m_sde_gpu", scheduler="karras", steps=26,
+                cfg=4.5, denoise=0.32))
+        result = resolve_sampling(self.config, checkpoint=checkpoint, user_params={"cfg": 6})
+        self.assertEqual(result["sampler"]["values"]["cfg"], 6)
+        self.assertEqual(result["sampler"]["sources"]["cfg"], "user")
+        self.assertNotIn("refine", result)
+        with self.assertRaises(WorkflowError):
+            resolve_sampling(self.config, checkpoint=checkpoint, agent_params={"seed": 1})
+        result = resolve_sampling(self.config, checkpoint=checkpoint, preset="standard")
+        self.assertEqual(result["sampler"]["preset"], "standard")

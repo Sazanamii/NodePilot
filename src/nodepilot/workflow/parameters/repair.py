@@ -4,7 +4,23 @@ from ..errors import WorkflowError
 from ..workflow_editor.document import _is_link
 from ..workflow_editor.validation import _editable_spec, _input_specs, _validate_value
 from .preset_loader import load_presets
-from .resolver import FIELDS, resolve_sampling
+from .resolver import FIELDS, resolve_sampling, sampling_profile
+
+
+def _model_presets(doc, node, config):
+    link = node["inputs"].get("model")
+    visited = set()
+    while _is_link(link) and str(link[0]) not in visited:
+        key = str(link[0])
+        visited.add(key)
+        source = doc.data.get(key, {})
+        fields = source.get("inputs", {})
+        checkpoint = fields.get("ckpt_name")
+        if isinstance(checkpoint, str):
+            profile = sampling_profile(config, checkpoint)
+            return {profile.get("first"), profile.get("refine")}
+        link = fields.get("model")
+    return set()
 
 
 def parameter_options(doc, registry, errors):
@@ -31,11 +47,16 @@ def parameter_options(doc, registry, errors):
             presets = {name: resolve_sampling(config, preset=name)["sampler"]["values"]
                        for name in sampling["presets"]}
             allowed = sampling["overridable"]
+            specialized = {profile.get(stage) for profile in sampling.get("profiles", {}).values()
+                           for stage in ("first", "refine")}
         if field not in allowed:
             continue
         meta = spec[1] if len(spec) > 1 and isinstance(spec[1], dict) else {}
         candidates = []
+        matched = _model_presets(doc, node, config)
         for name, values in presets.items():
+            if name in specialized and name not in matched:
+                continue
             if field in values:
                 candidates.append((name, values[field]))
         if "default" in meta:

@@ -1,5 +1,5 @@
 # NodePilot 生图预设。采样参数取自本机保存的 ComfyUI 工作流。
-# 选择顺序：用户明确要求 > 允许的 LLM 调整 > 场景预设。
+# 选择顺序：用户明确要求 > 自动匹配的底模方案 > LLM 建议 > 通用场景预设。
 # 最终参数均须通过 Python 的节点 Schema 和工程规则校验。
 version: 1
 
@@ -50,7 +50,26 @@ sampling:
   node: KSampler
   # 字段名与 KSampler 的输入名一致，允许按需覆盖单项。
   overridable: [steps, cfg, sampler_name, scheduler, denoise]
+  # 按底模文件名匹配。显式指定 preset 或 user_params 可替换默认选择。
+  profiles:
+    animagine-xl-4.0-opt.safetensors:
+      first: animagine_f
+      refine: animagine_detail
+      two_pass: true
+      scale: 1.5
   presets:
+    animagine_f:
+      steps: 36
+      cfg: 5.5
+      sampler_name: dpmpp_3m_sde_gpu
+      scheduler: sgm_uniform
+      denoise: 1.0
+    animagine_detail:
+      steps: 26
+      cfg: 4.5
+      sampler_name: dpmpp_2m_sde_gpu
+      scheduler: karras
+      denoise: 0.32
     standard:  # chapter1.json
       steps: 25
       cfg: 6.0

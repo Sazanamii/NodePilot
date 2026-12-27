@@ -10,6 +10,7 @@ from ..workflow_editor.registry import NodeRegistry
 from ..errors import WorkflowError
 from ..pose.maps import Pose, generated_map, save_pose
 from ..parameters import load_presets, resolve_sampling
+from ..parameters.resolver import sampling_profile
 from ..workflow_editor import apply_workflow_patch
 
 
@@ -56,7 +57,7 @@ def compose_sdxl_workflow(
     refine_user_params: dict[str, Any] | None = None,
     preview: bool = False,
     pose: Pose | None = None,
-    two_pass: bool = False,
+    two_pass: bool | None = None,
     upscale_method: str | None = None,
 ) -> dict[str, Any]:
     """Build a new SDXL UI graph from a subject and optional independent effects.
@@ -68,7 +69,10 @@ def compose_sdxl_workflow(
     maps bypass detection. Use a compatible OpenPose ControlNet filename. Detail
     controls sharpening. background_top confines extra conditioning to the upper
     45% of the scene. refine_scale > 1 adds a second latent pass (up to 2x).
-    Prefer two_pass=true for detailed output. It uses the configured scale when
+    Omit two_pass for checkpoint defaults. Animagine XL 4.0 Opt defaults to two passes,
+    36 steps, CFG 5.5, dpmpp_3m_sde_gpu and sgm_uniform first. Set false for single pass.
+    Explicit user_params override the profile. Agent suggestions do not replace it when
+    the matching pass uses its default preset. Use the configured scale when
     refine_scale is omitted. Inspect the decoded result before adding local repair.
     Set preview=True for in-memory validation only. Omit seed to leave a draft. Never submits a job.
     Sampling defaults come from presets.yaml. Put suggested steps, cfg,
@@ -88,18 +92,21 @@ def compose_sdxl_workflow(
         raise WorkflowError("detail 范围为 0–5，brightness 范围为 0–2")
     config = load_presets(presets_path)
     defaults = config.get("strategy", {}).get("modes", {}).get("two_pass", {})
+    profile = sampling_profile(config, checkpoint)
+    if two_pass is None:
+        two_pass = profile.get("two_pass", False)
     if two_pass and refine_scale == 1:
-        refine_scale = defaults.get("scale", 1.25)
+        refine_scale = profile.get("scale", defaults.get("scale", 1.25))
         if type(refine_scale) not in (float, int) or not 1 < refine_scale <= 2:
             raise WorkflowError("Invalid two_pass.scale")
     if upscale_method and refine_scale == 1:
         raise WorkflowError("upscale_method requires two_pass or refine_scale > 1")
     if not 1 <= refine_scale <= 2:
         raise WorkflowError("refine_scale 范围为 1–2")
-    if refine_scale > 1 and refine_preset is None:
+    if refine_scale > 1 and refine_preset is None and not profile.get("refine"):
         refine_preset = defaults.get("baseline_preset")
     sampling = resolve_sampling(
-        config, guided=bool(pose_image), two_pass=refine_scale > 1,
+        config, checkpoint=checkpoint, guided=bool(pose_image), two_pass=refine_scale > 1,
         preset=preset, agent_params=agent_params, user_params=user_params,
         refine_preset=refine_preset, refine_agent_params=refine_agent_params,
         refine_user_params=refine_user_params,

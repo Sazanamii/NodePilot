@@ -9,9 +9,10 @@ import sqlite3
 import time
 import uuid
 from collections import OrderedDict
-from functools import wraps
+from functools import partial, wraps
 from pathlib import Path
 
+import anyio
 from mcp.server.fastmcp import FastMCP
 from pydantic import TypeAdapter
 
@@ -363,9 +364,12 @@ class RuntimeMCP(FastMCP):
                     reserved = call.begin()
                     store_key = key or call.cache_key(store=True)
                     try:
-                        data = fn(*args, **kwargs)
-                        if inspect.isawaitable(data):
-                            data = await data
+                        if inspect.iscoroutinefunction(fn):
+                            data = await fn(*args, **kwargs)
+                        else:
+                            data = await anyio.to_thread.run_sync(partial(fn, *args, **kwargs))
+                            if inspect.isawaitable(data):
+                                data = await data
                     except BaseException:
                         call.finish(reserved, {}, Outcome(state="unknown"))
                         raise

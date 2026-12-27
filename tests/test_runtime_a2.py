@@ -1,7 +1,9 @@
+import asyncio
 import json
 import os
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -255,6 +257,27 @@ class Integration(unittest.IsolatedAsyncioTestCase):
         with patch.object(server, "get_context", return_value=bad):
             with self.assertRaises(WorkflowError):
                 server.metadata()
+
+    async def test_sync_tool_does_not_block_loop(self):
+        server = self.server()
+        started, release = threading.Event(), threading.Event()
+
+        @server.tool(name="slow_sync")
+        def slow() -> dict:
+            started.set()
+            return dict(status="ok", released=release.wait(2))
+
+        @server.tool(name="release_loop")
+        async def quick() -> dict:
+            release.set()
+            return dict(status="ok")
+
+        server.ready()
+        task = asyncio.create_task(server.call_tool("slow_sync", {}))
+        self.assertTrue(await asyncio.to_thread(started.wait, 2))
+        await server.call_tool("release_loop", {})
+        result = await task
+        self.assertTrue(json.loads(result[0].text)["released"])
 
     async def test_blocked_probe(self):
         server = self.server()

@@ -1,6 +1,6 @@
 # Animagine XL 4.0 Opt 清晰线条对照
 
-规划和搭建时，清晰线条传 `linework=true`。构图允许时直接给目标 width 和 height，例如 1152×1728。默认同尺寸精修，第二轮直连第一轮潜空间。姿态图提供尺寸时以它为准。显式指定 `two_pass=false` 仍为单次。指定 `native_refine=true` 时不能同时要求放大。未指定 linework 时按主体里的线稿关键词判断。柔和水彩、保留纹理可以传 false。用户指定的采样值优先。
+Animagine XL 4.0 Opt 默认使用 C 方案。未指定尺寸和姿态时，双阶段画布为 1152×1728。可传 width、height，或沿用姿态关键点画布。两轮之间直接传递潜空间。用 refine_user_params 手调第二轮，用 two_pass=false 关闭精修。只有明确要求放大时才传 refine_scale。
 
 ## 本机实验 line-52962c5
 
@@ -15,4 +15,4 @@
 |H|A 潜空间 nearest-exact 2 倍，0.32|发丝、眼睛及衣领出现碎线|
 |I / J|A 解码后 bicubic 1.5 倍再编码，0.23 / 0.32|两档均偏柔，0.32 未明显恢复发丝细节|
 
-线条优先且显式放大至少 1.5 倍时，nearest-exact 使用 G 的参数。2 倍用 0.50 属于推断，未单独验证。单种子观察仅作起点。校验返回的 linework_advice 只提示风险，不阻止提交。
+NodePilot 拦截 Animagine XL Opt 的 F、H 组合，即 LatentUpscaleBy 使用 nearest-exact 放大 1.5 或 2 倍后 KSampler 降噪 0.32。手动指定放大时默认降噪 0.50，2 倍下该值未经实测。单种子观察仅作起点。

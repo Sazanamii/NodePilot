@@ -1,12 +1,11 @@
-"""Local linework comparison. Advisory only for existing graphs."""
+"""Local linework comparison. Check explicit low-quality combinations."""
 
 from pathlib import PureWindowsPath
 
 CHECKPOINT = "animagine-xl-4.0-opt.safetensors"
 GUIDE = (
-    "Animagine XL Opt 单种子人像对照。线条优先时先看原生尺寸，"
-    "同尺寸精修用 linework=true、native_refine=true，1152×1728 下 0.32 保形较好，beta 0.65 会重画表情。nearest-exact 放大 1.5 倍时，"
-    "0.50 比 0.32 线条更连贯，但会改动纹理。保真优先时保留低降噪。"
+    "Animagine XL Opt 默认原生 1152×1728 同尺寸精修，第二轮 sgm_uniform、26 步、CFG 5、降噪 0.32。"
+    "按构图指定宽高，姿态图尺寸优先。可手调，禁止 nearest-exact 放大 1.5 或 2 倍后用 0.32。"
 )
 
 
@@ -52,7 +51,9 @@ def review_linework(graph):
         kind = latent.get("class_type")
         if kind == "LatentUpscaleBy" and inputs.get("upscale_method") == "nearest-exact":
             scale = inputs.get("scale_by")
-            if isinstance(scale, (int, float)) and scale >= 1.5 and strength <= .35:
+            if scale in (1.5, 2) and strength == .32:
+                notes.append(dict(node_id=key, reason="blocked_linework", advice=GUIDE))
+            elif isinstance(scale, (int, float)) and scale >= 1.5 and strength <= .35:
                 notes.append(dict(node_id=key, reason="latent_upscale_low_denoise", advice=GUIDE))
         elif kind in ("VAEEncode", "VAEEncodeTiled"):
             resize = source(latent, "pixels")
@@ -63,3 +64,8 @@ def review_linework(graph):
                 notes.append(dict(node_id=key, reason="bicubic_vae_roundtrip",
                                   advice="双三次缩放与 VAE 回编码可能柔化细线。线稿优先时对照原生尺寸，水彩可保留。"))
     return notes
+
+def linework_errors(graph):
+    return [dict(node_id=item["node_id"], field="denoise", code=item["reason"],
+                 message=item["advice"]) for item in review_linework(graph)
+            if item["reason"] == "blocked_linework"]

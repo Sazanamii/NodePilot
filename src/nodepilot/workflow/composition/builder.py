@@ -78,9 +78,9 @@ def compose_sdxl_workflow(
     maps bypass detection. Use a compatible OpenPose ControlNet filename. Detail
     controls sharpening. background_top confines extra conditioning to the upper
     45% of the scene. refine_scale > 1 adds a second latent pass (up to 2x).
-    For crisp anime lines set linework=True. On Animagine Opt prefer native_refine
-    at target size (tested 1152x1728). Explicit scaling keeps the requested scale.
-    Use linework=False for soft painting or strict texture preservation.
+    Animagine Opt defaults to same-size refinement at 1152x1728 without pose or size.
+    Set width and height for other compositions. Set refine_scale only for explicit
+    enlargement. Avoid nearest-exact 1.5x or 2x with denoise 0.32 (blocked).
     Set width and height together for the initial canvas, or use pose dimensions.
     native_refine=True passes the original latent directly to a second sampler
     at the same resolution. Do not combine with scaling or two_pass=False.
@@ -108,6 +108,7 @@ def compose_sdxl_workflow(
     config = load_presets(presets_path)
     defaults = config.get("strategy", {}).get("modes", {}).get("two_pass", {})
     profile = sampling_profile(config, checkpoint)
+    auto_size = width is None and height is None and pose is None and not pose_image
     if (width is None) != (height is None):
         raise WorkflowError("Provide width and height together")
     if width is not None:
@@ -121,8 +122,10 @@ def compose_sdxl_workflow(
     if two_pass is None:
         two_pass = native_refine or profile.get("two_pass", False)
     if native_refine is None:
-        native_refine = bool(lines and profile.get("native_refine") and two_pass
+        native_refine = bool(profile.get("native_refine") and two_pass
                              and refine_scale == 1 and not upscale_method)
+    if native_refine and auto_size and matches(checkpoint):
+        width, height = 1152, 1728
     if native_refine and (two_pass is False or refine_scale != 1 or upscale_method):
         raise WorkflowError("native_refine requires two passes without upscaling")
     if two_pass and not native_refine and refine_scale == 1:
@@ -140,7 +143,7 @@ def compose_sdxl_workflow(
     refinement_profile = "refine"
     if native_refine:
         refinement_profile = "native_refine"
-    elif lines and method == "nearest-exact" and refine_scale >= 1.5:
+    elif method == "nearest-exact" and refine_scale >= 1.5:
         refinement_profile = "upscale_lines"
     sampling = resolve_sampling(
         config, checkpoint=checkpoint, guided=bool(pose_image), two_pass=second_pass,

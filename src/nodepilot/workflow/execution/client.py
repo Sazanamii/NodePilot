@@ -9,6 +9,11 @@ from ..errors import WorkflowError
 
 def _request(path: str, payload: dict | None = None) -> dict:
     if path == "/prompt" and payload is not None:
+        from ..parameters.linework import linework_errors
+
+        errors = linework_errors(payload.get("prompt", {}))
+        if errors:
+            raise WorkflowError(errors[0]["message"])
         consume_prompt_permit()
     url = os.environ.get("COMFYUI_URL", DEFAULT_COMFYUI_URL).rstrip("/") + path
     data = json.dumps(payload, allow_nan=False).encode() if payload is not None else None

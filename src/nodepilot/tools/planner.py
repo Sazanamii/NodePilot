@@ -50,7 +50,7 @@ async def plan_comfyui_workflow(
                         "Use use_lora for a requested LoRA. detail is sharpening, brightness is a factor, "
                         "Omit two_pass to follow checkpoint defaults. Set true for high quality or false for explicit single pass. Leave refine_scale at 1 for configured scale. Only add local repair after reviewing an output. background_top affects top 45%. "
                         "For crisp anime outlines set linework=true. For soft media or exact texture preservation set false. "
-                        "For Animagine XL Opt prefer native_refine=true at target width and height, e.g. 1152x1728 portrait. "
+                        "For Animagine XL Opt default to same-size refinement at target width and height. Omit scaling unless requested. "
                         "Never combine native_refine with scaling or single pass. With pose use its dimensions. "
                         "agent_params may contain steps, cfg, sampler_name, scheduler, denoise. "
                         "In asset_hints include only asset name keywords explicitly stated in goal. "

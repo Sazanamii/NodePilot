@@ -42,4 +42,4 @@
 
 ## 动漫线条
 
-参考 [本机线条对照](docs/linework.md)。清晰动漫线条优先传 linework=true，按目标尺寸同尺寸精修。检查 linework_advice，保留用户指定值。
+参考 [本机线条对照](docs/linework.md)。Animagine 默认按目标尺寸同尺寸精修，可手调，避免 F、H 组合。

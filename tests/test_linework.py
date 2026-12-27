@@ -30,8 +30,21 @@ class LineworkTests(unittest.TestCase):
         self.assertEqual(graph["refine"]["denoise"], 0.28)
         self.assertEqual(review_linework(nodes)[0]["reason"], "latent_upscale_low_denoise")
 
+    def test_blocked_recipes_never_reach_comfyui(self):
+        from nodepilot.workflow.execution.client import _request
+
+        for scale in (1.5, 2):
+            _, nodes = self.build(refine_scale=scale, refine_user_params={"denoise": .32})
+            with patch("urllib.request.build_opener") as opener:
+                with self.assertRaisesRegex(WorkflowError, "nearest-exact"):
+                    _request("/prompt", {"prompt": nodes})
+                opener.assert_not_called()
+
     def test_style_and_conflicts(self):
-        self.assertIn("upscale", self.build("watercolor, clean lineart")[0])
+        default, _ = self.build("portrait")
+        self.assertNotIn("upscale", default)
+        self.assertEqual((default["latent"]["width"], default["latent"]["height"]), (1152, 1728))
+        self.assertEqual(default["refine"]["scheduler"], "sgm_uniform")
         self.assertNotIn("refine", self.build(two_pass=False)[0])
         for options in ({"width": 640}, {"native_refine": True, "refine_scale": 2},
                         {"native_refine": True, "two_pass": False}):

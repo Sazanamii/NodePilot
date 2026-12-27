@@ -187,6 +187,10 @@ def validate_document(
     except CycleError as exc:
         cycle = exc.args[1]
         errors.append(_error(cycle[0], "inputs", "cycle", " -> ".join(cycle)))
+    from ..parameters.linework import linework_errors
+
+    if not errors:
+        errors.extend(linework_errors(document.data))
     return errors
 
 

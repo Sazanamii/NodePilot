@@ -93,6 +93,7 @@ class AutomationTest(unittest.TestCase):
                                scheduler="STRING", denoise="FLOAT"),
             "VAEDecode": node(["IMAGE"], samples="LATENT", vae="VAE"),
             "ImageSharpen": node(["IMAGE"], image="IMAGE", alpha="FLOAT"),
+            "SaveLatent": node(["LATENT"], samples="LATENT", filename_prefix="STRING"),
             "SaveImage": node([], images="IMAGE", filename_prefix="STRING"),
         }))
         path = directory / "train.json"
@@ -460,3 +461,35 @@ class AutomationTest(unittest.TestCase):
             review = call("review_workflow_result", workflow="execution", result=failed)
             self.assertEqual(review["findings"][0]["recovery"]["target"], "parameter_agent")
             self.assertEqual(len(prompts), 2)
+
+            original = posed.read_bytes()
+            clone = directory / "clone.json"
+            call("duplicate_workflow", workflow_path=str(posed), out_path=str(clone))
+            graph = json.loads(clone.read_text(encoding="utf8"))
+            self.assertNotEqual(graph["id"], json.loads(original)["id"])
+            sampler = str(next(n["id"] for n in graph["nodes"] if n["type"] == "KSampler"))
+            probe_args = dict(workflow_path=str(clone), object_info_path=str(schema))
+            patch = call("apply_comfyui_workflow_patch", **probe_args, operations=[
+                dict(op="set_title", node_id=sampler, title="Base"),
+                dict(op="move", node_id=sampler, pos=[123, 456]),
+                dict(op="set_parameters", node_id=sampler, inputs=dict(control_after_generate="increment")),
+                dict(op="add_node", node_id="900", class_type="EmptyLatentImage",
+                     title="test", values=dict(width=512, height=512, batch_size=3))])
+            self.assertTrue(patch["success"], patch)
+            edited_nodes = json.loads(Path(patch["output_path"]).read_bytes())["nodes"]
+            ui = next(n for n in edited_nodes if str(n["id"]) == sampler)
+            self.assertEqual((ui["title"], ui["pos"], ui["widgets_values"][1]), ("Base", [123,456], "increment"))
+            probe_args.update(workflow_path=patch["output_path"], node_ids=[sampler], seed=27, save_latent=True)
+            preview = call("probe_comfyui_workflow", **probe_args)
+            self.assertEqual(preview["status"], "preview", preview)
+            self.assertEqual(len(prompts), 2)
+            probe = call("probe_comfyui_workflow", execute=True, **probe_args)
+            self.assertTrue(probe["submitted"], probe)
+            graph = prompts[-1]["prompt"]
+            self.assertNotIn("900", graph)
+            self.assertEqual(graph[sampler]["inputs"]["seed"], 27)
+            self.assertNotIn("control_after_generate", graph[sampler]["inputs"])
+            stage = probe["stages"][sampler]
+            self.assertEqual(graph[stage["latent_id"]]["inputs"]["samples"], [sampler, 0])
+            self.assertEqual(graph[stage["image_id"]]["class_type"], "SaveImage")
+            self.assertEqual(posed.read_bytes(), original)

@@ -33,3 +33,17 @@ class QualityTest(unittest.TestCase):
         image.paste("#bbbbbb", (0, 0, 32, 48))
         image.save(self.path)
         self.assertTrue(inspect_comfyui_images([str(self.path)])["valid"])
+
+    def test_control_images_and_shift(self):
+        self.assertTrue(inspect_comfyui_images(["examples/jk-v-pose.png"])["valid"])
+        self.assertTrue(inspect_comfyui_images([str(self.path)], role="mask")["valid"])
+        image = Image.new("L", (64, 48), 64)
+        image.paste(192, (16, 0, 32, 24))
+        image.paste(192, (20, 24, 36, 48))
+        image.save(self.path)
+        metrics = inspect_comfyui_images([str(self.path)])["images"][0]["metrics"]
+        self.assertGreater(metrics["laplacian_variance"], 0)
+        self.assertGreater(metrics["high_pass_energy"], 0)
+        self.assertGreater(metrics["gradient_ratio_xy"], 1)
+        shift = metrics["row_shift"]["strongest"][0]
+        self.assertEqual((shift["row"], shift["dx"]), (24, 4))

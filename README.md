@@ -474,3 +474,22 @@ queued_rounds 表示前端确认入队的轮数。实际出图数以历史和保
 单独生成骨架可调用 generate_comfyui_pose，传 description 和 pose。也可运行 nodepilot pose-map --spec examples/jk-v-pose.json。默认写入 ComfyUI/input，可通过 COMFYUI_INPUT_DIR 指定实际输入目录。相同坐标复用同名文件。向已有图插入时使用返回的 pose_image 作为 image，设置 preprocessor=none。新文件在已打开的前端可能需要刷新才能出现在下拉列表中。
 
 坐标原点在左上角，x 向右、y 向下，均为 0 到 1。body 依次为鼻、颈、右肩肘腕、左肩肘腕、右髋膝踝、左髋膝踝、右眼、左眼、右耳、左耳。左右以人物自身为准，隐藏点用 null。right_hand 和 left_hand 可选，各按拇指到小指顺序填写 20 个点，每指从指根到指尖 4 点。腕点取自 body。示例见 examples/jk-v-pose.json。坐标控制二维骨架，遮挡和手指细节仍取决于模型。
+
+### 分段定位成图问题
+
+使用 probe_comfyui_workflow 传入 workflow_path 和 node_ids（字符串数组）。默认只预览，execute=true 会裁去无关分支并在内存中给每个目标接入独立保存节点，一次提交。仅对信任的工作流执行。原文件保持不变。
+
+以 jk-v-sign-v3.json 为例，选择 ["8","9","10","24","29"] 依次观察初次采样、潜空间放大、二次采样、局部重绘和最终融合。只选 ["10","29"] 可在同一轮中比较有无局部重绘。指定 seed（默认 42）统一替换上游 seed 和 noise_seed，batch_size 设为 1。遇到这些参数由连线控制时会拒绝执行。其他随机节点和自定义批量节点仍可能影响复现。
+
+- LATENT 自动接 VAEDecode，save_latent=true 还会写 .latent。多套 VAE 时传 vae_id（提供 VAE 的节点编号）。IMAGE 直接保存。默认取第 0 个输出，可用 slots={"8":1} 指定其他端口。
+- 用返回的 prompt_id 调用 wait_comfyui_job 或 get_comfyui_job，通过 stages 中的 image_id、latent_id 对应 outputs。文件位于 ComfyUI 输出目录的 NodePilot/probes 子目录。预览不预留最终目录，以执行结果为准。
+- wait_comfyui_job 默认等待 300 秒，最长 3600 秒。客户端可能在 120 秒或其他时间提前结束前台等待。ComfyUI 继续运行，保留提交时的 prompt_id 并用 get_comfyui_job 续查，避免重复提交。
+- CLI 示例为 nodepilot workflow-probe --workflow jk-v-sign-v3.json --node-ids 8 9 10 24 29 --save-latent，实际运行时追加 --execute。
+
+inspect_comfyui_images 默认从文件名中的 pose、openpose、skeleton、mask 单词识别控制图。可显式指定 role 为 pose、mask、input 或 output。控制图只保留文件和尺寸告警。成片指标基于最长边不超过 1024 的灰度图，坐标以 analysis_size 为准。gradient_ratio_xy 为横向与纵向平均绝对梯度之比，纵向为零时返回 null。row_shift 给出相邻行水平错位候选，dx 为正代表下行向右偏移。结合最强行列边界、拉普拉斯方差和高通能量比较同尺寸阶段。纹理与构图也会影响这些值，valid 不能证明没有伪影。
+
+### 编辑与环境清单
+
+add_node 和 set_parameters 均可用 values 或 inputs，二选一。control_after_generate 放在该对象内，可选 fixed、randomize、increment、decrement。add_node 的 title 和 pos 放在操作顶层。修改已有节点可用 {"op":"set_title","node_id":"8","title":"基础采样"} 和 {"op":"move","node_id":"8","pos":[120,360]}。duplicate_workflow 接受 workflow_path 和 out_path，复制时分配新 ID 并拒绝覆盖。
+
+get_comfyui_inventory 增加 controlnet、upscale_models、vae、embeddings。model_status 返回本地默认模型子目录的未过滤状态，available 表示有匹配格式的文件，empty 表示未扫描到模型，missing 表示目录缺失。额外映射的权重目录需结合加载节点的实时选项核对。

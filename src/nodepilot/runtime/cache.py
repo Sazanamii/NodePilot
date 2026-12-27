@@ -1,6 +1,13 @@
 """ReadCache interface. See docs/runtime.md for ownership and acceptance criteria."""
+from collections import OrderedDict
+from threading import Lock
 from typing import Protocol
+import hashlib
+import json
+import re
+import time
 
+from .config import CacheSettings
 from .contracts import Task
 
 
@@ -12,16 +19,6 @@ class ReadCache(Protocol):
     def put(self, key: str, result: dict, ttl_seconds: int) -> None: ...
 
     def invalidate(self, key: str) -> None: ...
-
-
-import hashlib
-import json
-import re
-import time
-from collections import OrderedDict
-from threading import Lock
-
-from .config import CacheSettings
 
 
 class ScopedReadCache:
@@ -88,4 +85,3 @@ class ScopedReadCache:
     def invalidate(self, key: str) -> None:
         with self.lock:
             self.entries.pop(key, None)
-

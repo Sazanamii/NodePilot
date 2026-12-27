@@ -42,6 +42,8 @@ class Outcome(Record):
     repair_fingerprint: str | None = None
     goal_met: bool = False
     error_fingerprint: str | None = None
+    batch_id: str | None = None
+    job_id: str | None = None
     prompt_ids: tuple[str, ...] = ()
 
 
@@ -69,4 +71,3 @@ class Settlement(Record):
     submitted_images: NonNegativeInt = 0
     completed_images: NonNegativeInt = 0
     gpu_seconds: float | None = Field(default=None, ge=0, allow_inf_nan=False)
-

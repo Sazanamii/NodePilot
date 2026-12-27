@@ -24,4 +24,3 @@ class TelemetryTests(unittest.TestCase):
             self.assertNotIn(b"secret", path.read_bytes())
             now[0] += 86400
             self.assertEqual(db.summarize("secret")["calls"], 0)
-

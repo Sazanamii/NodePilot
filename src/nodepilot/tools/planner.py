@@ -7,6 +7,7 @@ from mcp.server.fastmcp import Context, FastMCP
 from mcp.shared.exceptions import McpError
 from pydantic import ValidationError
 
+from ..runtime.hooks import sample
 from ..workflow.planner.plan import Intent, plan_sdxl_workflow
 
 
@@ -29,7 +30,7 @@ async def plan_comfyui_workflow(
             return dict(status="client_required", intent_schema=Intent.model_json_schema())
         try:
             with anyio.fail_after(45):
-                reply = await ctx.session.create_message(
+                reply = await sample(ctx.session,
                     messages=[types.SamplingMessage(role="user", content=types.TextContent(
                         type="text", text=json.dumps(dict(goal=goal), ensure_ascii=False)))],
                     system_prompt=(

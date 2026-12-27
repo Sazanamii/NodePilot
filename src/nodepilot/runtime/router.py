@@ -8,7 +8,6 @@ class ToolRouter(Protocol):
     def candidates(self, task: Task, goal: str, enabled: tuple[str, ...]) -> tuple[str, ...]: ...
 
 
-
 class GoalRouter:
     """Advisory discovery only. Never changes authorization or registration."""
     core = ("get_comfyui_inventory", "get_comfyui_workflow", "plan_comfyui_workflow",
@@ -32,4 +31,3 @@ class GoalRouter:
                 for tag in group]
         return tuple(dict.fromkeys(name for name in enabled
                                    if name in self.core or any(tag in name for tag in tags)))
-

@@ -110,4 +110,3 @@ class YamlConfigLoader:
             return RuntimeFile.model_validate(data).runtime
         except (OSError, ValueError, yaml.YAMLError) as exc:
             raise ValueError(f"Invalid runtime configuration {selected}: {exc}") from exc
-

@@ -7,6 +7,7 @@ from mcp.server.fastmcp import Context
 from mcp.shared.exceptions import McpError
 from pydantic import ValidationError
 
+from ..runtime.hooks import sample
 from ..workflow.pose.maps import Pose, save_pose
 
 
@@ -24,7 +25,7 @@ async def generate_comfyui_pose(ctx: Context, description: str, pose: Pose | Non
             return dict(status="client_required", description=description, pose_schema=schema)
         try:
             with anyio.fail_after(45):
-                reply = await ctx.session.create_message(
+                reply = await sample(ctx.session,
                     messages=[types.SamplingMessage(role="user", content=types.TextContent(
                         type="text", text=json.dumps({"description": description}, ensure_ascii=False)))],
                     system_prompt=("Encode the described human pose as normalized 2D points. "

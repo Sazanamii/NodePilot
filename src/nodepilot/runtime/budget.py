@@ -1,7 +1,15 @@
 """BudgetLedger interface. See docs/runtime.md for ownership and acceptance criteria."""
+from contextlib import contextmanager
+from pathlib import Path
 from typing import Protocol
+import hashlib
+import json
+import sqlite3
+import uuid
 
+from .config import RuntimeSettings
 from .contracts import Action, Decision, Outcome, Task
+from .contracts import Settlement
 
 
 class BudgetLedger(Protocol):
@@ -10,17 +18,6 @@ class BudgetLedger(Protocol):
     def settle(self, reservation_id: str, outcome: Outcome) -> None: ...
 
     def remaining(self, task_id: str) -> dict[str, int]: ...
-
-
-import hashlib
-import json
-import sqlite3
-import uuid
-from contextlib import contextmanager
-from pathlib import Path
-
-from .config import RuntimeSettings
-from .contracts import Settlement
 
 
 class SQLiteLedger:
@@ -127,4 +124,3 @@ class SQLiteLedger:
             db.execute("UPDATE actions SET charged=?, final=?, receipt=? WHERE reservation=?",
                        (json.dumps(receipt.actual) if final else row["planned"],
                         final, receipt.model_dump_json(), rid))
-

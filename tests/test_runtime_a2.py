@@ -1,0 +1,139 @@
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+from mcp.server.fastmcp import FastMCP
+
+from nodepilot.runtime.config import YamlConfigLoader
+from nodepilot.runtime.hooks import sample
+from nodepilot.tools import register_tools
+from nodepilot.tools.runtime import RuntimeMCP, digest
+
+ROOT = Path(__file__).resolve().parents[1]
+CONFIG = ROOT / "runtime.yaml"
+GRAPH = ROOT / "examples/jk-v-sign-baseline.json"
+
+
+class Integration(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.settings = YamlConfigLoader().load(str(CONFIG))
+
+    def server(self, rollout="enforce"):
+        settings = self.settings.model_copy(update={"rollout": rollout})
+        return RuntimeMCP(settings, self.root)
+
+    async def test_schema(self):
+        plain = FastMCP("plain")
+        runtime = self.server("observe")
+        for server in (plain, runtime):
+            register_tools(server)
+        runtime.ready()
+        self.assertEqual(await plain.list_tools(), await runtime.list_tools())
+        args = {"workflow_path":str(GRAPH)}
+        self.assertEqual(await plain.call_tool("get_comfyui_workflow", args),
+                         await runtime.call_tool("get_comfyui_workflow", args))
+        self.assertFalse(list(self.root.iterdir()))
+
+    async def test_submit_once(self):
+        server = self.server()
+        calls = []
+        @server.tool(name="submit_comfyui_workflow")
+        def submit(path: str) -> dict:
+            calls.append(path)
+            return dict(submitted=True, prompt_id="pid")
+        server.ready()
+        with patch.object(server, "metadata", return_value=dict(task_id="t", action_id="a")):
+            await server.call_tool("submit_comfyui_workflow", {"path":"x"})
+            with self.assertRaisesRegex(Exception, "pid"):
+                await server.call_tool("submit_comfyui_workflow", {"path":"x"})
+            with self.assertRaisesRegex(Exception, "action_conflict"):
+                await server.call_tool("submit_comfyui_workflow", {"path":"y"})
+        with patch.object(server, "metadata", return_value=dict(build_only=True)):
+            with self.assertRaisesRegex(Exception, "build_only"):
+                await server.call_tool("submit_comfyui_workflow", {"path":"x"})
+        self.assertEqual(calls, ["x"])
+
+    async def test_real_sampling_boundary(self):
+        server = self.server()
+        session = SimpleNamespace(create_message=AsyncMock(return_value="ok"))
+        @server.tool()
+        async def vision() -> dict:
+            image = SimpleNamespace(content=SimpleNamespace(type="image"))
+            await sample(session, messages=[image, image])
+            return dict(status="ok")
+        server.ready()
+        with patch.object(server, "metadata", return_value={"task_id":"t"}):
+            await server.call_tool("vision", {})
+            with self.assertRaisesRegex(Exception, "vision_reviews"):
+                await server.call_tool("vision", {})
+        self.assertEqual(session.create_message.await_count, 1)
+        left = server.ledger.remaining(digest("t"))
+        self.assertEqual(left["llm_decisions"], 1)
+        self.assertEqual(left["vision_reviews"], 0)
+
+    async def test_stdio(self):
+        cfg = self.root / "runtime.yaml"
+        cfg.write_text(CONFIG.read_text(encoding="utf8").replace('"off"', 'enforce')
+                       .replace("enabled: false", "enabled: true"), encoding="utf8")
+        env = dict(os.environ, NODEPILOT_RUNTIME_PATH=str(cfg), PYTHONPATH=str(ROOT/"src"))
+        params = StdioServerParameters(command=sys.executable, args=["-m","nodepilot.mcp_server"],
+                                       cwd=self.root, env=env)
+        async with stdio_client(params) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                async def call(**meta):
+                    result = await session.call_tool("get_comfyui_workflow",
+                        {"workflow_path": str(GRAPH)}, meta={"nodepilot":{"task_id":"t", **meta}})
+                    self.assertFalse(result.isError, result.content)
+                    return result.structuredContent
+                full = await call()
+                view = await call(detail="summary")
+                self.assertEqual(view["revision"], full["revision"])
+                self.assertEqual(view["nodes"]["total"], len(full["nodes"]))
+                page = await call(detail_ref=view["detail_ref"], path=["nodes"], offset=5)
+                self.assertEqual(page["items"], full["nodes"][5:10])
+        import sqlite3
+        from contextlib import closing
+        with closing(sqlite3.connect(self.root/".nodepilot/runtime/metrics.db")) as db:
+            self.assertEqual(db.execute("SELECT sum(hit) FROM events").fetchone()[0], 1)
+
+
+    async def test_experiment_partial_and_timeout(self):
+        server = self.server()
+        calls = []
+        @server.tool(name="experiment_comfyui_workflow")
+        def experiment(axes: dict, execute: bool) -> dict:
+            calls.append(1)
+            return dict(status="partial", batch_id="batch", jobs=[
+                dict(state="pending", prompt_id="p"), dict(state="unknown")])
+        server.settings = self.settings.model_copy(update={"rollout":"enforce", "default_mode":"experiment"})
+        server.ready()
+        with patch.object(server, "metadata", return_value=dict(task_id="t", action_id="a")):
+            args = {"axes":{"a":[1,2,3],"b":[4,5]}, "execute":True}
+            await server.call_tool("experiment_comfyui_workflow", args)
+            with self.assertRaisesRegex(Exception, "batch"):
+                await server.call_tool("experiment_comfyui_workflow", args)
+        self.assertEqual(server.ledger.remaining(digest("t"))["variants"], 2)
+        with patch.object(server, "metadata", return_value=dict(task_id="t", action_id="b")):
+            with self.assertRaisesRegex(Exception, "exhausted"):
+                await server.call_tool("experiment_comfyui_workflow", args)
+        self.assertEqual(calls, [1])
+
+    async def test_blocked_probe(self):
+        server = self.server()
+        @server.tool(name="probe_comfyui_workflow")
+        def probe(execute: bool) -> dict:
+            return dict(status="blocked", submitted=False)
+        server.ready()
+        with patch.object(server, "metadata", return_value=dict(task_id="t")):
+            await server.call_tool("probe_comfyui_workflow", {"execute":True})
+        self.assertEqual(server.ledger.remaining(digest("t"))["probe_runs"], 1)

@@ -18,4 +18,3 @@ class Sampling(unittest.TestCase):
         disabled = ReviewPlan(config, vision_enabled=False)
         self.assertEqual(disabled.pilot_rounds(task, 2), 0)
         self.assertEqual(disabled.select(task, candidates, 2), [])
-

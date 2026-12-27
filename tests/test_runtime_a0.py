@@ -27,4 +27,3 @@ class Configuration(unittest.TestCase):
                                 encoding="utf8")
                 with self.assertRaises(ValueError):
                     YamlConfigLoader().load(str(path))
-

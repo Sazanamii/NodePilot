@@ -10,6 +10,7 @@ from mcp.shared.exceptions import McpError
 from pydantic import ValidationError
 
 from .features import Features
+from ..runtime.hooks import sample
 from ..workflow.optimization import get_optimization_history
 from ..workflow.optimization.loop import optimize
 from ..workflow.errors import WorkflowError
@@ -58,7 +59,7 @@ async def review_comfyui_image(
             return dict(result, status="context_too_large")
         try:
             with anyio.fail_after(60):
-                reply = await ctx.session.create_message(
+                reply = await sample(ctx.session,
                     messages=[
                         types.SamplingMessage(role="user", content=types.TextContent(type="text", text=payload)),
                         *images,

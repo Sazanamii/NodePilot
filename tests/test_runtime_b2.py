@@ -29,4 +29,3 @@ class CacheTests(unittest.TestCase):
         cache.put(k, {}, 10)
         self.assertFalse(key(a=1, b=2, refresh=True))
         self.assertIsNone(cache.get(k))
-

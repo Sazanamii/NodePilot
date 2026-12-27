@@ -12,4 +12,3 @@ class Routing(unittest.TestCase):
         self.assertEqual(route(task, "姿态", enabled), enabled[:2])
         self.assertEqual(route(task, "训练", enabled[:2]), enabled[:1])
         self.assertFalse(route(task, "实验", ()))
-

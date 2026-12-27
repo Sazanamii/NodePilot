@@ -1,6 +1,12 @@
 """Telemetry interface. See docs/runtime.md for ownership and acceptance criteria."""
+from contextlib import closing
+from pathlib import Path
 from typing import Protocol
+import hashlib
+import sqlite3
+import time
 
+from .config import TelemetrySettings
 from .contracts import Event
 
 
@@ -8,15 +14,6 @@ class Telemetry(Protocol):
     def record(self, event: Event) -> None: ...
 
     def summarize(self, task_id: str) -> dict: ...
-
-
-import hashlib
-import sqlite3
-import time
-from contextlib import closing
-from pathlib import Path
-
-from .config import TelemetrySettings
 
 
 def _key(value: str) -> str:
@@ -64,4 +61,3 @@ class SQLiteTelemetry:
                 total(ordered) requested_images, total(extra) extra_images,
                 count(accepted) feedback_count, sum(accepted) accepted
                 FROM events WHERE task=?""", (_key(task_id),)).fetchone())
-

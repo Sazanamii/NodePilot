@@ -1,6 +1,7 @@
 """Policy interface. See docs/runtime.md for ownership and acceptance criteria."""
 from typing import Protocol
 
+from .config import RuntimeSettings
 from .contracts import Action, Decision, Mode, Task
 
 
@@ -8,9 +9,6 @@ class Policy(Protocol):
     def choose_mode(self, goal: str, requested: Mode | None = None) -> Mode: ...
 
     def evaluate(self, task: Task, action: Action) -> Decision: ...
-
-
-from .config import RuntimeSettings
 
 
 class RuntimePolicy:
@@ -49,4 +47,3 @@ class RuntimePolicy:
             if amount > getattr(limits, "max_" + key):
                 return Decision(status="deny", reason="over_limit:" + key)
         return Decision(status="allow", reason="within_limits")
-

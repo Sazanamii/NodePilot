@@ -1,0 +1,251 @@
+"""Optional stdio MCP adapter. Tool signatures and registrations stay unchanged."""
+import hashlib
+import inspect
+import json
+import math
+import os
+import sqlite3
+import time
+import uuid
+from collections import OrderedDict
+from functools import wraps
+from pathlib import Path
+
+from mcp.server.fastmcp import FastMCP
+from pydantic import TypeAdapter
+
+from ..runtime.budget import SQLiteLedger
+from ..runtime.cache import ScopedReadCache
+from ..runtime.context import TaskContextFormatter
+from ..runtime.contracts import Action, Event, Outcome, Settlement, Task
+from ..runtime.coordinator import Coordinator
+from ..runtime.hooks import current_call
+from ..runtime.policy import RuntimePolicy
+from ..runtime.telemetry import SQLiteTelemetry
+from ..workflow.errors import WorkflowError
+
+READS = {"get_comfyui_workflow", "get_comfyui_node_schema", "search_comfyui_nodes",
+         "get_comfyui_batch_status", "get_comfyui_job", "inspect_comfyui_images"}
+ALWAYS = {"submit_comfyui_workflow", "start_lora_training"}
+EXECUTE = {"experiment_comfyui_workflow", "probe_comfyui_workflow", "batch_generate_comfyui",
+           "retry_failed_generations", "optimize_comfyui_workflow"}
+JSON = TypeAdapter(object)
+
+
+def encode(value):
+    return JSON.dump_json(value, fallback=str).decode()
+
+
+def digest(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def outcome_for(data):
+    jobs = data.get("jobs") or data.get("rounds") or []
+    jobs = [j for j in jobs if isinstance(j, dict)] if isinstance(jobs, list) else []
+    ids = [data.get("prompt_id")] + [j.get("prompt_id") for j in jobs]
+    status = data.get("status", data.get("state"))
+    if status in ("unknown", "timeout", "interrupted") or any(j.get("state") == "unknown" for j in jobs):
+        state = "unknown"
+    elif status in ("failed", "error", "blocked", "partial", "rejected", "submission_failed",
+                    "sampling_failed", "job_failed") or data.get("submitted") is False:
+        state = "failed"
+    else:
+        state = "success"
+    return Outcome(state=state, prompt_ids=tuple(i for i in ids if isinstance(i, str) and i),
+                   batch_id=data.get("batch_id"), job_id=data.get("job_id"))
+
+
+class Call:
+    def __init__(self, runtime, tool, args, meta):
+        self.runtime = runtime
+        self.tool = tool
+        self.args = args
+        self.llm = self.images = 0
+        self.hit = False
+        self.started = time.monotonic()
+        self.task = Task(task_id=digest(str(meta.get("task_id") or uuid.uuid4())),
+                         mode=runtime.settings.default_mode, build_only=meta.get("build_only") is True)
+        self.action_id = digest(str(meta.get("action_id") or uuid.uuid4()))
+        payload = encode(dict(sorted(args.items())))
+        self.input_chars = len(payload)
+        self.fingerprint = digest(json.dumps(json.loads(payload), sort_keys=True))
+
+    def reserve(self, step, cost):
+        action = Action(action_id=f"{self.action_id}:{step}", tool=self.tool,
+                        arguments_fingerprint=self.fingerprint, origin="requested", cost=cost)
+        decision = self.runtime.coordinator.before(self.task, action)
+        if decision.status != "allow":
+            previous = self.runtime.ledger.receipt(self.task.task_id, action.action_id)
+            recovery = previous.outcome.model_dump(exclude_none=True) if previous else {}
+            raise WorkflowError(encode(dict(status=decision.status, reason=decision.reason,
+                                            recovery=recovery)))
+        return action, decision
+
+    def begin(self):
+        if self.tool not in ALWAYS and not (self.tool in EXECUTE and self.args.get("execute")):
+            return None
+        cost = {}
+        if self.tool == "experiment_comfyui_workflow":
+            cost["variants"] = math.prod(map(len, self.args["axes"].values()))
+        elif self.tool == "probe_comfyui_workflow":
+            cost["probe_runs"] = 1
+        if (self.tool == "optimize_comfyui_workflow" and self.args.get("use_vision")
+                and self.runtime.settings.rollout == "enforce"):
+            # Do not authorize an unbounded number of output images from a custom graph.
+            if self.args.get("max_rounds", 1) > 1:
+                raise WorkflowError("pending: GPU/image bounds required for automatic extra rounds")
+            limits = self.runtime.settings.modes[self.task.mode]
+            if not limits.max_vision_reviews or not limits.max_llm_decisions:
+                raise WorkflowError("pending: no review budget")
+        return self.reserve("execute", cost)
+
+    def finish(self, reserved, data, outcome):
+        if not reserved:
+            return
+        action, decision = reserved
+        if not decision.reservation_id:
+            return
+        actual = action.cost.copy()
+        if data.get("status") in ("blocked", "preview", "disabled", "client_required"):
+            actual.clear()
+        elif "variants" in actual:
+            actual["variants"] = sum(bool(job.get("prompt_id")) for job in data.get("jobs", []))
+        count = (data.get("queued_rounds") or 0) * data.get("batch_size", 1)
+        self.runtime.ledger.reconcile(decision.reservation_id, Settlement(
+            outcome=outcome, actual=actual, submitted_images=count))
+
+    def cache_key(self):
+        if self.runtime.settings.rollout != "enforce":
+            return ""
+        source_type = self.runtime.cache.SOURCES.get(self.tool)
+        if not source_type or not getattr(self.runtime.settings.cache, source_type):
+            return ""
+        if self.tool == "get_comfyui_workflow":
+            path = self.args["workflow_path"]
+        elif self.tool == "get_comfyui_node_schema":
+            path = self.args.get("object_info_path") or ".nodepilot/object-info.json"
+        else:
+            return ""
+        try:
+            source = Path(path).expanduser().resolve()
+            with source.open("rb") as stream:
+                version = hashlib.file_digest(stream, "sha256").hexdigest()
+        except OSError:
+            return ""
+        return self.runtime.cache.key(self.task, self.tool, self.args, str(source) + version)
+
+    def record(self, data, state):
+        if not self.runtime.settings.telemetry.enabled:
+            return
+        try:
+            self.runtime.stats.record(Event(
+                task_id=self.task.task_id, action_id=self.action_id, tool=self.tool,
+                elapsed_ms=int((time.monotonic()-self.started)*1000), state=state,
+                input_chars=self.input_chars, output_chars=len(encode(data)), cache_hit=self.hit,
+                llm_decisions=self.llm, vision_reviews=self.images,
+                requested_images=data.get("requested_images", 0) if self.tool == "batch_generate_comfyui"
+                and self.args.get("execute") else 0))
+        except (OSError, sqlite3.Error, ValueError, TypeError):
+            # Optional diagnostics must never turn a successful submit into a retry.
+            pass
+
+
+class RuntimeMCP(FastMCP):
+    """Single local stdio workspace per process. Use plain FastMCP for off."""
+
+    def __init__(self, settings, root: Path):
+        super().__init__("nodepilot")
+        self.settings = settings
+        self.names = set()
+        self.ledger = SQLiteLedger(root / "ledger.db", settings) if settings.rollout == "enforce" else None
+        self.stats = SQLiteTelemetry(root / "metrics.db", settings.telemetry)
+        self.cache = ScopedReadCache(settings.cache, str(root.resolve()),
+                                     os.getenv("COMFYUI_URL") or "local")
+        self.views = OrderedDict()
+
+    def ready(self):
+        self.coordinator = Coordinator(self.settings, RuntimePolicy(self.settings, tuple(self.names)),
+                                       self.ledger)
+
+    def metadata(self):
+        try:
+            meta = self.get_context().request_context.meta
+        except (ValueError, LookupError):
+            return {}
+        options = getattr(meta, "nodepilot", None)
+        if not isinstance(options, dict):
+            return {}
+        if self.settings.rollout == "observe":
+            return {k: v for k, v in options.items() if k in ("task_id", "action_id", "build_only")}
+        for field in ("task_id", "action_id"):
+            if field in options and (not isinstance(options[field], str) or not options[field].strip()):
+                raise WorkflowError(f"Invalid runtime {field}")
+        if "action_id" in options and "task_id" not in options:
+            raise WorkflowError("action_id requires task_id")
+        return options
+
+    def formatter(self, call):
+        key = (call.task.task_id, call.tool)
+        if key not in self.views:
+            if len(self.views) >= 16:
+                self.views.popitem(last=False)
+            self.views[key] = TaskContextFormatter(self.settings.context)
+        self.views.move_to_end(key)
+        return self.views[key]
+
+    def add_tool(self, fn, name=None, **options):
+        tool = name or fn.__name__
+        self.names.add(tool)
+        signature = inspect.signature(fn)
+
+        @wraps(fn)
+        async def run(*args, **kwargs):
+            bound = signature.bind(*args, **kwargs)
+            bound.apply_defaults()
+            params = {k: v for k, v in bound.arguments.items() if k != "ctx"}
+            meta = self.metadata()
+            call = Call(self, tool, params, meta)
+            token = current_call.set(call)
+            data, state, reserved = {}, "failed", None
+            try:
+                compact = (self.settings.rollout == "enforce" and tool in READS
+                           and meta.get("task_id") and ("detail" in meta or "detail_ref" in meta))
+                if compact and "detail_ref" in meta:
+                    data = self.formatter(call).page(meta["detail_ref"], meta.get("path", ()),
+                                                     meta.get("offset", 0))
+                    state = "success"
+                    return data
+                key = call.cache_key()
+                cached = self.cache.get(key) if key else None
+                if cached is not None:
+                    data, call.hit = cached, True
+                else:
+                    reserved = call.begin()
+                    try:
+                        data = fn(*args, **kwargs)
+                        if inspect.isawaitable(data):
+                            data = await data
+                    except BaseException:
+                        call.finish(reserved, {}, Outcome(state="unknown"))
+                        raise
+                    if not isinstance(data, dict):
+                        state = "success"
+                        return data
+                    if reserved:
+                        outcome = outcome_for(data)
+                        call.finish(reserved, data, outcome)
+                    if key and key == call.cache_key():
+                        self.cache.put(key, data, 60)
+                if reserved:
+                    state = outcome.state
+                else:
+                    state = "failed" if data.get("status") in ("failed", "sampling_failed", "blocked") else "success"
+                if compact:
+                    data = self.formatter(call).format_result(tool, data, meta["detail"])
+                return data
+            finally:
+                current_call.reset(token)
+                call.record(data if isinstance(data, dict) else {}, state)
+
+        return super().add_tool(run, name=name, **options)

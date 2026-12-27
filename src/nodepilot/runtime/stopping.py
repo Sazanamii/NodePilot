@@ -1,14 +1,12 @@
 """StopPolicy interface. See docs/runtime.md for ownership and acceptance criteria."""
 from typing import Protocol
 
+from .config import StopSettings
 from .contracts import Decision, Outcome, Task
 
 
 class StopPolicy(Protocol):
     def evaluate(self, task: Task, history: tuple[Outcome, ...]) -> Decision: ...
-
-
-from .config import StopSettings
 
 
 class HistoryStopPolicy:
@@ -34,4 +32,3 @@ class HistoryStopPolicy:
                             and o.error_fingerprint == last.error_fingerprint for o in history[:-1])):
                 return Decision(status="stop", reason="repeated_error")
         return Decision(status="allow", reason="continue")
-

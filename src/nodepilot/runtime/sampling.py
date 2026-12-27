@@ -1,6 +1,8 @@
 """ReviewSampler interface. See docs/runtime.md for ownership and acceptance criteria."""
 from typing import Protocol
+import os
 
+from .config import SamplingSettings
 from .contracts import Task
 
 
@@ -8,11 +10,6 @@ class ReviewSampler(Protocol):
     def pilot_rounds(self, task: Task, batch_size: int) -> int: ...
 
     def select(self, task: Task, candidates: list[dict], remaining_reviews: int) -> list[str]: ...
-
-
-import os
-
-from .config import SamplingSettings
 
 
 class ReviewPlan:
@@ -54,4 +51,3 @@ class ReviewPlan:
             return abnormal[:limit]
         # Sample evenly across the run without opening images or using randomness.
         return abnormal + [normal[(2*i+1)*len(normal)//(2*count)] for i in range(count)]
-

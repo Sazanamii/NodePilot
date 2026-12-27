@@ -6,6 +6,7 @@ from mcp import types
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.shared.exceptions import McpError
 
+from ..runtime.hooks import sample
 from ..supervisor import review_workflow_result
 from ..supervisor.decisions import decision_data, parse_choices
 from ..supervisor.repair import repair_workflow
@@ -40,7 +41,7 @@ async def plan_comfyui_repair(
         return result
     try:
         with anyio.fail_after(45):
-            reply = await ctx.session.create_message(
+            reply = await sample(ctx.session,
                 messages=[types.SamplingMessage(role="user", content=types.TextContent(
                     type="text", text=payload))],
                 system_prompt=(

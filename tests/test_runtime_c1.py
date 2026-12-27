@@ -20,4 +20,3 @@ class Stopping(unittest.TestCase):
         self.assertEqual(status(bad,bad), "stop")
         for key in ("workflow_revision", "repair_fingerprint"):
             self.assertEqual(status(bad.model_copy(update={key:"other"}),bad), "allow")
-

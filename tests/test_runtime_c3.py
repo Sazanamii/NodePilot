@@ -17,4 +17,3 @@ class PolicyTests(unittest.TestCase):
         for tool in ("submit_comfyui_workflow", "start_lora_training", "disabled"):
             a = Action(action_id="x", tool=tool, origin="automatic")
             self.assertEqual(policy.evaluate(task, a).status, "deny")
-

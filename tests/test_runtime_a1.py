@@ -67,4 +67,3 @@ class BudgetTests(unittest.TestCase):
         self.db.reconcile(rid, Settlement(outcome=Outcome(state="failed"),
                                          actual={"vision_reviews":1}))
         self.assertEqual(self.db.remaining("task")["vision_reviews"], 3)
-

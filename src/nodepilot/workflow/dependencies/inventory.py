@@ -5,6 +5,7 @@ import re
 from pathlib import Path, PureWindowsPath
 
 from ..comfyui_info import ComfyUIInfoError, query_comfyui_info
+from ..comfyui_info.paths import resolve_asset
 from ..errors import WorkflowError
 from ..workflow_editor.document import _is_link
 from ..workflow_editor.registry import asset_choices
@@ -38,10 +39,9 @@ def _version(root):
 def _file(root, category, name, digest):
     if not root:
         return {}
-    base = root / "input" if category == "input" else root / "models" / category
     try:
-        path = (base / name).resolve()
-        if not path.is_relative_to(base.resolve()) or not path.is_file():
+        path = resolve_asset(root, category, name)
+        if path is None:
             return {}
         with path.open("rb") as stream:
             before = path.stat()

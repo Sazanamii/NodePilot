@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .paths import extra_paths
 from .snapshot import ComfyUIInfoError
 
 
@@ -131,9 +132,9 @@ def scan_plugins(root: Path, warnings: list[str]) -> list[dict[str, Any]]:
 
 
 def _scan_model_directory(
-    models_root: Path, category: str, warnings: list[str]
+    models_root: Path, category: str, warnings: list[str], folder=None
 ) -> list[dict[str, Any]]:
-    directory = models_root / category
+    directory = folder or models_root / category
     if not directory.is_dir():
         return []
     models: list[dict[str, Any]] = []
@@ -159,7 +160,7 @@ def _scan_model_directory(
                 {
                     "name": file_name,
                     "category": category,
-                    "relative_path": file_path.relative_to(models_root).as_posix(),
+                    "relative_path": category + "/" + file_path.relative_to(directory).as_posix(),
                     "path": str(file_path),
                     "size_bytes": size_bytes,
                 }
@@ -171,16 +172,28 @@ def scan_models(root: Path, warnings: list[str]) -> dict[str, list[dict[str, Any
     models_root = root / "models"
     if not models_root.is_dir():
         warnings.append(f"模型目录不存在: {models_root}")
-        return {k: [] for k in ("base_models", "loras", *EXTRA_MODELS)}
+
+
+    extra = extra_paths(root, warnings)
+
+    def scan(category):
+        rows = []
+        seen = set()
+        for folder in [models_root / category, *extra.get(category, [])]:
+            if folder.resolve() in seen:
+                continue
+            seen.add(folder.resolve())
+            rows.extend(_scan_model_directory(models_root, category, warnings, folder))
+        return rows
 
     base_models: list[dict[str, Any]] = []
     for category in BASE_MODEL_DIRECTORIES:
-        base_models.extend(_scan_model_directory(models_root, category, warnings))
-    loras = _scan_model_directory(models_root, "loras", warnings)
+        base_models.extend(scan(category))
+    loras = scan("loras")
     base_models.sort(key=lambda model: model["relative_path"].casefold())
     loras.sort(key=lambda model: model["relative_path"].casefold())
     return {"base_models": base_models, "loras": loras,
-            **{k: _scan_model_directory(models_root, k, warnings) for k in EXTRA_MODELS}}
+            **{k: scan(k) for k in EXTRA_MODELS}}
 
 
 def collect_comfyui_info(
@@ -202,11 +215,12 @@ def collect_comfyui_info(
         plugins = scan_plugins(comfyui_root, warnings)
         models = scan_models(comfyui_root, warnings)
 
+    mapped = extra_paths(comfyui_root, []) if comfyui_root else {}
     return {
-        "schema_version": 3,
+        "schema_version": 4,
         "model_status": {
             k: "available" if models[k] else "empty" if comfyui_root and
-            (comfyui_root / "models" / k).is_dir() else "missing" for k in EXTRA_MODELS
+            ((comfyui_root / "models" / k).is_dir() or any(p.is_dir() for p in mapped.get(k, []))) else "missing" for k in EXTRA_MODELS
         },
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "comfyui_root": str(comfyui_root) if comfyui_root else None,

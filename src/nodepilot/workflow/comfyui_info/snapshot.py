@@ -43,7 +43,7 @@ def load_snapshot(path: Path = SNAPSHOT_JSON) -> dict[str, Any]:
     }
     if (
         not isinstance(report, dict)
-        or report.get("schema_version") != 3
+        or report.get("schema_version") != 4
         or not required.issubset(report)
         or not isinstance(report["comfyui_root"], str)
     ):

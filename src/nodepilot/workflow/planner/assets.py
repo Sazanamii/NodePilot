@@ -65,11 +65,11 @@ def match_assets(assets, hints, object_info_path):
     local = {}
     if root:
         for role, group, folder in (("checkpoint", "base_models", "checkpoints"), ("lora", "loras", "loras")):
-            base = (Path(root) / "models" / folder).resolve()
+            from ..comfyui_info.paths import resolve_asset
             for relative in inventory["models"][group]:
                 if relative.startswith(folder + "/"):
-                    path = (Path(root) / "models" / relative).resolve()
-                    if path.is_relative_to(base):
+                    path = resolve_asset(Path(root), folder, relative.split("/",1)[1])
+                    if path:
                         local[role, relative.split("/", 1)[1]] = path
     report = {}
     for role, explicit in assets.items():

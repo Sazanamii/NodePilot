@@ -34,7 +34,31 @@ def list_comfyui_batches(limit: int = 20) -> dict:
                          for p in files[:max(0, limit)]])
 
 
+def recover_rounds(record):
+    """Recover tagged rounds after the bridge request timed out or disconnected."""
+    queue = _request("/queue")
+    rows = queue["queue_running"] + queue["queue_pending"]
+    for entry in _request("/history?max_items=500").values():
+        if entry.get("prompt"):
+            rows.append(entry["prompt"])
+    known = {job["prompt_id"] for job in record["jobs"]}
+    for row in sorted(rows, key=lambda r:r[0]):
+        if len(row) < 4 or row[1] in known or not isinstance(row[3],dict):
+            continue
+        workflow = (row[3].get("extra_pnginfo") or {}).get("workflow") or {}
+        if (workflow.get("extra") or {}).get("nodepilot_batch_id") != record["batch_id"]:
+            continue
+        seeds = {k:n["inputs"][field] for k,n in row[2].items()
+                 for field in ("seed","noise_seed") if type(n["inputs"].get(field)) is int}
+        record["jobs"].append(dict(prompt_id=row[1], seeds=seeds, state="unknown"))
+        known.add(row[1])
+        if len(known) >= record["requested"]:
+            break
+
+
 def refresh(record):
+    if record["kind"] == "canvas" and len(record["jobs"]) < (record.get("queued_rounds") or record["requested"]):
+        recover_rounds(record)
     active = [j for j in record["jobs"] if j["state"] not in ("success","error","interrupted","cancelled","rejected")]
     if active:
         queue = _request("/queue")
@@ -106,13 +130,16 @@ def retry_failed_generations(batch_id: str, execute: bool = False) -> dict:
         if not item or item["status"]["status_str"] != "error":
             continue
         row = item["prompt"]
+        extra = row[3].get("extra_pnginfo") or {}
+        if isinstance(extra.get("workflow"), dict):
+            (extra["workflow"].get("extra") or {}).pop("nodepilot_batch_id", None)
         job["retry_batch"] = new["batch_id"]
         save(record)
         attempt = dict(state="unknown", source=pid, seeds=job.get("seeds",{}))
         new["jobs"].append(attempt)
         save(new)
         try:
-            reply = _request("/prompt", dict(prompt=row[2], extra_data={"extra_pnginfo":row[3].get("extra_pnginfo",{})}))
+            reply = _request("/prompt", dict(prompt=row[2], extra_data={"extra_pnginfo":extra}))
         except WorkflowError as exc:
             attempt["reason"] = str(exc)
             save(new)

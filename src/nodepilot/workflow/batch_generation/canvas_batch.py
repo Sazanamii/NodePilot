@@ -62,7 +62,7 @@ def batch_generate_comfyui(tab: str, base_hash: str, batch_count: int, batch_siz
         return view
     view.update(backup_canvas(doc), status="unknown", queued_rounds=None)
     batch = start_batch(batch_count, "canvas", revision=base_hash, batch_size=batch_size,
-                        backup_id=view["backup_id"])
+                        backup_id=view["backup_id"], sampler_ids=targets)
     view["batch_id"] = batch["batch_id"]
     try:
         reply = _command(action="queue", tab=tab, token=source["token"], canvas=candidate.canvas,

@@ -1,41 +1,35 @@
 from mcp.server.fastmcp import FastMCP
 
 from . import batch, dependencies, editor, execution, inventory, planner, quality, supervisor, training
-from ..workflow import experiments
-from ..workflow import diagnostics
-from ..workflow import layout
-from ..workflow import resources
-from ..workflow import model_capabilities
-from ..workflow import experience
-from ..workflow import subgraphs
+from ..workflow import experiments, diagnostics, layout, resources, model_capabilities, experience, subgraphs
 from .features import Features, load_features
 
 
 def register_tools(mcp: FastMCP, settings: Features | None = None) -> None:
     settings = settings if settings is not None else load_features()
-    if settings.workflow_editor:
-        for tool in subgraphs.COMMANDS:
-            mcp.tool()(tool)
-    if settings.workflow_editor and settings.execution:
-        for tool in experience.COMMANDS:
-            mcp.tool()(tool)
-    if settings.inventory:
-        for tool in model_capabilities.COMMANDS:
-            mcp.tool()(tool)
-    if settings.execution:
-        for tool in resources.COMMANDS:
-            mcp.tool()(tool)
-    if settings.workflow_editor:
-        for tool in layout.COMMANDS:
-            mcp.tool()(tool)
-    if settings.execution and settings.image_quality.enabled and settings.image_quality.python_check:
-        for tool in diagnostics.COMMANDS:
-            mcp.tool()(tool)
-    if settings.execution and settings.image_quality.enabled and settings.image_quality.python_check:
+    runs = settings.execution and settings.workflow_editor and settings.experiments
+    metrics = settings.image_quality.enabled and settings.image_quality.python_check
+    groups = (
+        (settings.workflow_editor and settings.subgraphs, subgraphs),
+        (settings.workflow_editor and settings.layout, layout),
+        (settings.inventory and settings.model_capabilities, model_capabilities),
+        (settings.execution and settings.resources, resources),
+        (runs and settings.experience, experience),
+        (runs, experiments),
+    )
+    for enabled, module in groups:
+        if enabled:
+            for tool in module.COMMANDS:
+                mcp.tool()(tool)
+    if settings.execution and settings.diagnostics and metrics:
+        mcp.tool()(diagnostics.diagnose_comfyui_stages)
+        mcp.tool()(diagnostics.read_comfyui_diagnosis)
+        if runs:
+            mcp.tool()(diagnostics.plan_comfyui_diagnostic_repair)
+    if runs:
+        mcp.tool()(diagnostics.select_comfyui_variant)
+    if settings.execution and metrics and (runs or settings.batch_generation.enabled):
         mcp.tool()(experiments.compare_comfyui_batch)
-    if settings.execution and settings.workflow_editor:
-        for tool in experiments.COMMANDS:
-            mcp.tool()(tool)
     if settings.inventory:
         inventory.register(mcp)
     if settings.workflow_editor:
@@ -53,7 +47,7 @@ def register_tools(mcp: FastMCP, settings: Features | None = None) -> None:
         execution.register(mcp)
         if settings.canvas_bridge and settings.batch_generation.enabled and settings.batch_generation.canvas:
             batch.register(mcp)
-        elif settings.workflow_editor:
+        elif runs:
             batch.register_tracking(mcp)
     if settings.supervisor:
         supervisor.register(mcp)

@@ -28,7 +28,7 @@ def plan_comfyui_resources(workflow_path: str, rounds: int = 1,
         if batch.get("revision") != doc.revision or batch.get("kind") != "canvas":
             continue
         for j in batch["jobs"]:
-            if j["state"] == "success" and j.get("duration_ms") and not j.get("cached_nodes"):
+            if j["state"] == "success" and j.get("duration_ms") and not set(j.get("cached_nodes", [])) & set(batch.get("sampler_ids", [])):
                 samples.append((batch["batch_size"],j["duration_ms"]))
             failures += int(any(e["code"] == "out_of_memory" for e in j.get("errors",[])))
     plans = []

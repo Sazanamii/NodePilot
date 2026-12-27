@@ -47,7 +47,7 @@ class CanvasTest(unittest.TestCase):
         options = [item["choice"] for item in report["parameter_options"]]
         self.assertEqual({(c["field"], c["value"]) for c in options},
                          {("steps", 20), ("steps", 24), ("scheduler", "normal"),
-                          ("scheduler", "simple"), ("denoise", 0.65)})
+                          ("scheduler", "simple"), ("denoise", 0.65), ("denoise", 0.35)})
         args.update(base_hash=report["revision"], apply=True)
         for field, value in [("steps", 25), ("steps", 24.0), ("seed", 1), ("cfg", 6.0)]:
             with self.assertRaises(WorkflowError):

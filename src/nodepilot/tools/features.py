@@ -38,6 +38,13 @@ class Features(_Settings):
     batch_generation: BatchGeneration = Field(default_factory=BatchGeneration)
     execution: bool = True
     supervisor: bool = True
+    experiments: bool = True
+    diagnostics: bool = True
+    layout: bool = True
+    resources: bool = True
+    model_capabilities: bool = True
+    experience: bool = True
+    subgraphs: bool = True
     image_quality: ImageQuality = Field(default_factory=ImageQuality)
     optimization: Optimization = Field(default_factory=Optimization)
 

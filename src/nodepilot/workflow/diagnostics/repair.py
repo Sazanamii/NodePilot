@@ -33,8 +33,10 @@ def plan_comfyui_diagnostic_repair(diagnostic_id: str, node_id: str | None = Non
     if not field or old is None or isinstance(old, list) or candidate is None or candidate == old:
         return dict(status="needs_review", node_id=node_id, kind=node["class_type"],
                     fields=[k for k,v in node["inputs"].items() if not isinstance(v,list)])
+    if execute and not base_hash:
+        raise WorkflowError("Pass base_hash from the experiment preview")
     result = experiment_comfyui_workflow(str(doc.path), {f"{node_id}.{field}":[old,candidate]},
-                                         record["seed"], execute, base_hash or (None if execute else doc.revision),
+                                         record["seed"], execute, base_hash or doc.revision,
                                          object_info_path)
     return dict(result, baseline=1, proposed=2, diagnostic_id=diagnostic_id)
 

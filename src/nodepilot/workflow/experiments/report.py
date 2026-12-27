@@ -42,7 +42,7 @@ def compare_comfyui_batch(batch_id: str, output_dir: str, update: bool = True) -
                              f'<p>{escape(str(compact))}</p><small>{job.get("duration_ms")} ms</small></article>')
     report = None
     if cards:
-        report = (ROOT / batch_id / (uuid4().hex + ".html")).resolve()
+        report = (ROOT / batch["batch_id"] / (uuid4().hex + ".html")).resolve()
         report.parent.mkdir(parents=True, exist_ok=True)
         report.write_text('<meta charset="utf-8"><title>NodePilot</title><style>body{background:#16212b;'
                           'color:#edf5fb;font:16px system-ui;display:grid;gap:20px;grid-template-columns:'

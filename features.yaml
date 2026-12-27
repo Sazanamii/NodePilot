@@ -11,6 +11,13 @@ features:
     enabled: true
     canvas: true
   supervisor: true
+  experiments: true
+  diagnostics: true
+  layout: true
+  resources: true
+  model_capabilities: true
+  experience: true
+  subgraphs: true
 
   image_quality:
     enabled: true

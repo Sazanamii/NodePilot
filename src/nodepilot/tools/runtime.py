@@ -59,10 +59,15 @@ def outcome_for(data):
     jobs = [j for j in jobs if isinstance(j, dict)] if isinstance(jobs, list) else []
     ids = [data.get("prompt_id")] + [j.get("prompt_id") for j in jobs]
     status = data.get("status", data.get("state"))
+    goal_met = status in ("accepted",) or data.get("goal_met") is True
     if status in ("unknown", "timeout", "interrupted") or any(
         j.get("state") == "unknown" for j in jobs
     ):
         state = "unknown"
+    elif status in ("cancelled", "disabled", "preview", "client_required"):
+        state = "cancelled"
+    elif status in ("no_improvement", "repeated_workflow"):
+        state = "no_improvement"
     elif (
         status
         in (
@@ -71,6 +76,9 @@ def outcome_for(data):
             "blocked",
             "partial",
             "rejected",
+            "stale",
+            "no_output",
+            "comparison_required",
             "submission_failed",
             "sampling_failed",
             "job_failed",
@@ -80,11 +88,30 @@ def outcome_for(data):
         state = "failed"
     else:
         state = "success"
+    errors = data.get("errors")
+    codes = sorted(
+        ":".join(str(error.get(k, "")) for k in ("node_id", "field", "code"))
+        for error in errors
+        if isinstance(error, dict)
+    ) if isinstance(errors, list) else []
+    fingerprint = digest("\n".join(codes)) if codes else None
+    if fingerprint is None and isinstance(data.get("reason"), str) and data["reason"]:
+        fingerprint = digest(data["reason"])
+    revision = data.get("revision")
+    if not isinstance(revision, str):
+        best = data.get("best")
+        revision = best.get("revision") if isinstance(best, dict) else None
     return Outcome(
         state=state,
-        prompt_ids=tuple(i for i in ids if isinstance(i, str) and i),
-        batch_id=data.get("batch_id"),
-        job_id=data.get("job_id"),
+        prompt_ids=tuple(dict.fromkeys(i for i in ids if isinstance(i, str) and i)),
+        workflow_revision=revision if isinstance(revision, str) else None,
+        repair_fingerprint=data.get("repair_fingerprint")
+        if isinstance(data.get("repair_fingerprint"), str)
+        else None,
+        goal_met=goal_met,
+        error_fingerprint=fingerprint if state == "failed" else None,
+        batch_id=data.get("batch_id") if isinstance(data.get("batch_id"), str) else None,
+        job_id=data.get("job_id") if isinstance(data.get("job_id"), str) else None,
     )
 
 

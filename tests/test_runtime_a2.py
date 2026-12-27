@@ -16,7 +16,7 @@ from mcp.server.fastmcp import FastMCP
 from nodepilot.runtime.config import YamlConfigLoader
 from nodepilot.runtime.hooks import sample
 from nodepilot.tools import register_tools
-from nodepilot.tools.runtime import RuntimeMCP, digest
+from nodepilot.tools.runtime import RuntimeMCP, digest, outcome_for
 from nodepilot.workflow.errors import WorkflowError
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -327,6 +327,22 @@ class Integration(unittest.IsolatedAsyncioTestCase):
                     "start_lora_training", {"template": "x", "output_name": "y"}
                 )
         self.assertEqual(server.ledger.remaining(digest("u"))["training_steps"], 4500)
+
+    async def test_outcome_mapping(self):
+        accepted = outcome_for({"status": "accepted", "revision": "r", "best": {"revision": "b"}})
+        self.assertEqual(accepted.state, "success")
+        self.assertTrue(accepted.goal_met)
+        self.assertEqual(accepted.workflow_revision, "r")
+        self.assertEqual(outcome_for({"status": "no_improvement"}).state, "no_improvement")
+        self.assertEqual(outcome_for({"status": "repeated_workflow"}).state, "no_improvement")
+        self.assertEqual(outcome_for({"status": "timeout"}).state, "unknown")
+        self.assertEqual(outcome_for({"status": "disabled"}).state, "cancelled")
+        errors = [{"node_id": "7", "field": "cfg", "code": "invalid"}]
+        failed = outcome_for({"status": "failed", "errors": errors})
+        self.assertEqual(failed.state, "failed")
+        self.assertEqual(failed.error_fingerprint, digest("7:cfg:invalid"))
+        self.assertEqual(outcome_for({"status": "failed", "reason": "x"}).error_fingerprint, digest("x"))
+        self.assertIsNone(outcome_for({"status": "success", "errors": errors}).error_fingerprint)
 
     async def test_blocked_probe(self):
         server = self.server()

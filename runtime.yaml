@@ -1,0 +1,28 @@
+﻿# 开发阶段只定义策略，运行时尚未接入。off / observe / enforce
+runtime:
+  version: 1
+  rollout: "off"
+  default_mode: standard
+  modes:
+    quick:      {max_llm_decisions: 1, max_vision_reviews: 0, max_auto_repair: 0, max_extra_images: 0, max_probe_runs: 0, max_variants: 0}
+    standard:   {max_llm_decisions: 2, max_vision_reviews: 2, max_auto_repair: 1, max_extra_images: 2, max_probe_runs: 1, max_variants: 0}
+    fine:       {max_llm_decisions: 3, max_vision_reviews: 4, max_auto_repair: 2, max_extra_images: 4, max_probe_runs: 2, max_variants: 2}
+    experiment: {max_llm_decisions: 4, max_vision_reviews: 8, max_auto_repair: 3, max_extra_images: 8, max_probe_runs: 3, max_variants: 8}
+  context:
+    default_detail: summary
+    max_return_chars: 3000
+    max_node_candidates: 5
+  cache:
+    inventory: true
+    node_schema: true
+    workflow_summary: true
+  stopping:
+    stop_on_success: true
+    stop_on_no_improvement: true
+    stop_on_repeated_error: true
+  sampling:
+    pilot_images: 2
+    max_sample_images: 8
+  telemetry:
+    enabled: false
+    retention_days: 30

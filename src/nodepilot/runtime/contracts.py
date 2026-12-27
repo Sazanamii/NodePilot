@@ -1,0 +1,53 @@
+"""Shared immutable records. Only the integration owner changes this file."""
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt
+
+Mode = Literal["quick", "standard", "fine", "experiment"]
+Detail = Literal["summary", "normal", "full"]
+Resource = Literal["llm_decisions", "vision_reviews", "auto_repair", "extra_images",
+                   "probe_runs", "variants"]
+
+
+class Record(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+
+class Task(Record):
+    task_id: str = Field(min_length=1)
+    mode: Mode
+    requested_images: int = Field(default=0, ge=0)
+    workflow_revision: str | None = None
+
+
+class Action(Record):
+    action_id: str = Field(min_length=1)
+    tool: str
+    origin: Literal["requested", "automatic"]
+    # A single operation may consume several resources atomically.
+    cost: dict[Resource, NonNegativeInt] = Field(default_factory=dict)
+
+
+class Decision(Record):
+    status: Literal["allow", "deny", "stop", "pending"]
+    reason: str
+    reservation_id: str | None = None
+
+
+class Outcome(Record):
+    state: Literal["success", "failed", "unknown", "no_improvement", "cancelled"]
+    goal_met: bool = False
+    error_fingerprint: str | None = None
+    prompt_ids: tuple[str, ...] = ()
+
+
+class Event(Record):
+    task_id: str
+    action_id: str
+    tool: str
+    elapsed_ms: int = Field(ge=0)
+    state: str
+    input_chars: int = Field(ge=0)
+    output_chars: int = Field(ge=0)
+    cache_hit: bool = False
+    client_tokens: int | None = Field(default=None, ge=0)

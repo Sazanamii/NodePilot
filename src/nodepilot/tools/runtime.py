@@ -204,7 +204,7 @@ class Call:
             Settlement(outcome=outcome, actual=actual, submitted_images=count),
         )
 
-    def cache_key(self):
+    def cache_key(self, store=False):
         if self.runtime.settings.rollout != "enforce":
             return ""
         source_type = self.runtime.cache.SOURCES.get(self.tool)
@@ -222,7 +222,10 @@ class Call:
                 version = hashlib.file_digest(stream, "sha256").hexdigest()
         except OSError:
             return ""
-        return self.runtime.cache.key(self.task, self.tool, self.args, str(source) + version)
+        arguments = self.args
+        if store:
+            arguments = {k: v for k, v in arguments.items() if k != "refresh"}
+        return self.runtime.cache.key(self.task, self.tool, arguments, str(source) + version)
 
     def record(self, data, state):
         if not self.runtime.settings.telemetry.enabled:
@@ -347,6 +350,7 @@ class RuntimeMCP(FastMCP):
                     data, call.hit = cached, True
                 else:
                     reserved = call.begin()
+                    store_key = key or call.cache_key(store=True)
                     try:
                         data = fn(*args, **kwargs)
                         if inspect.isawaitable(data):
@@ -360,8 +364,8 @@ class RuntimeMCP(FastMCP):
                     if reserved:
                         outcome = outcome_for(data)
                         call.finish(reserved, data, outcome)
-                    if key and key == call.cache_key():
-                        self.cache.put(key, data, 60)
+                    if store_key and store_key == call.cache_key(store=True):
+                        self.cache.put(store_key, data, 60)
                 if isinstance(data, dict):
                     self.confirm(call.task.task_id, tool, data)
                 if reserved:

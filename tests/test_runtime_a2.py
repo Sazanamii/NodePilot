@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import tempfile
@@ -190,6 +191,34 @@ class Integration(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(receipt.outcome.state, "success")
         self.assertEqual(receipt.outcome.prompt_ids, ("p",))
         self.assertEqual(receipt.actual, {"variants": 1})
+
+    async def test_refresh_repopulates_cache(self):
+        server = self.server()
+        source = self.root / "flow.json"
+        source.write_text("v1", encoding="utf8")
+        calls = []
+
+        @server.tool(name="get_comfyui_workflow")
+        def read(workflow_path: str, refresh: bool = False) -> dict:
+            calls.append(refresh)
+            return dict(revision=Path(workflow_path).read_text(encoding="utf8"), status="ok")
+
+        server.ready()
+        args = {"workflow_path": str(source)}
+
+        async def revision(options=None):
+            result = await server.call_tool("get_comfyui_workflow", options or args)
+            return json.loads(result[0].text)["revision"]
+
+        with patch.object(server, "metadata", return_value={"task_id": "t"}):
+            self.assertEqual(await revision(), "v1")
+            self.assertEqual(await revision(), "v1")
+            self.assertEqual(calls, [False])
+            source.write_text("v2", encoding="utf8")
+            self.assertEqual(await revision(dict(args, refresh=True)), "v2")
+            self.assertEqual(calls, [False, True])
+            self.assertEqual(await revision(), "v2")
+            self.assertEqual(calls, [False, True])
 
     async def test_blocked_probe(self):
         server = self.server()

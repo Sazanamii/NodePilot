@@ -53,6 +53,11 @@ class Event(Record):
     state: str
     input_chars: int = Field(ge=0)
     output_chars: int = Field(ge=0)
+    llm_decisions: NonNegativeInt = 0
+    vision_reviews: NonNegativeInt = 0
+    requested_images: NonNegativeInt = 0
+    extra_images: NonNegativeInt = 0
+    accepted: bool | None = None
     cache_hit: bool = False
     client_tokens: int | None = Field(default=None, ge=0)
 

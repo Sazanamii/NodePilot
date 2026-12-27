@@ -7,11 +7,15 @@ from ..workflow import layout
 from ..workflow import resources
 from ..workflow import model_capabilities
 from ..workflow import experience
+from ..workflow import subgraphs
 from .features import Features, load_features
 
 
 def register_tools(mcp: FastMCP, settings: Features | None = None) -> None:
     settings = settings if settings is not None else load_features()
+    if settings.workflow_editor:
+        for tool in subgraphs.COMMANDS:
+            mcp.tool()(tool)
     if settings.workflow_editor and settings.execution:
         for tool in experience.COMMANDS:
             mcp.tool()(tool)

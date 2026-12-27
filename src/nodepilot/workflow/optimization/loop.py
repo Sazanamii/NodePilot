@@ -79,7 +79,7 @@ async def optimize(doc, run_dir, output_dir, goal, limit, timeout, schema, revie
             history.save("reviewing")
             result = await review(image, record, best["image_path"] if best else None)
             state = result["status"]
-            record["review"] = {k: result[k] for k in ("status", "feedback", "errors", "reason")
+            record["review"] = {k: result[k] for k in ("status", "feedback", "errors", "reason", "tool", "arguments", "required")
                                 if k in result}
             if state not in {"keep", "preview"}:
                 return history.save(state)

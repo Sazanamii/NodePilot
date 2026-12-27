@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any
 
 from ..errors import WorkflowError, run_with_errors
+from .region import compose_comfyui_region_repair
 from .builder import compose_sdxl_workflow
 
 
@@ -40,7 +41,29 @@ def _run(args: argparse.Namespace) -> int:
     return 0 if result["success"] else 1
 
 
+def _repair(args):
+    result = compose_comfyui_region_repair(
+        args.image, args.checkpoint, args.prompt, args.box, args.workflow,
+        negative=args.negative, seed=args.seed, denoise=args.denoise, feather=args.feather,
+        apply=args.apply, image_hash=args.image_hash, object_info_path=args.object_info)
+    print(json.dumps(result, ensure_ascii=False))
+    return int(result["status"] == "blocked")
+
+
 def register(subparsers: Any) -> None:
+    repair = subparsers.add_parser("workflow-region-repair", help="Build a pixel-space crop repair")
+    for name in ("image", "checkpoint", "prompt", "workflow"):
+        repair.add_argument("--" + name, required=True)
+    repair.add_argument("--box", type=float, nargs=4, required=True)
+    repair.add_argument("--negative", default="")
+    repair.add_argument("--seed", type=int, default=42)
+    repair.add_argument("--denoise", type=float, default=.35)
+    repair.add_argument("--feather", type=int, default=24)
+    repair.add_argument("--object-info")
+    repair.add_argument("--image-hash")
+    repair.add_argument("--apply", action="store_true")
+    repair.set_defaults(handler=lambda args: run_with_errors(_repair, args))
+
     parser = subparsers.add_parser("workflow-compose", help="按需组合 SDXL 工作流")
     parser.add_argument("--workflow", required=True, help="JSON filename in ComfyUI workflows or explicit path")
     parser.add_argument("--part", action="append", type=Path, required=True)

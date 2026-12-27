@@ -30,7 +30,7 @@ class NodeRegistry:
         self.nodes = nodes
         self.source = source
 
-    def include_pose_image(self, name):
+    def include_input_image(self, name):
         spec = self.nodes.get("LoadImage", {}).get("input", {}).get("required", {}).get("image")
         if not spec:
             return

@@ -1,3 +1,4 @@
+import re
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 from typing import Any
@@ -125,9 +126,11 @@ def validate_document(
         if node["class_type"] == "LoadImage":
             from ..pose.maps import generated_map, input_dir
             name = node["inputs"].get("image")
-            if generated_map(name) and name not in (asset_choices(registry.nodes.get("LoadImage", {}), "image") or []):
+            local = generated_map(name) or (isinstance(name, str) and
+                    re.fullmatch(r"nodepilot-repair-[a-f0-9]{24}\.png", name))
+            if local and name not in (asset_choices(registry.nodes.get("LoadImage", {}), "image") or []):
                 if (input_dir() / name).is_file():
-                    registry.include_pose_image(name)
+                    registry.include_input_image(name)
         schema = registry.nodes.get(node["class_type"])
         if schema is None:
             errors.append(

@@ -5,6 +5,7 @@ from mcp.server.fastmcp import FastMCP
 from ..workflow.canvas_bridge.history import list_comfyui_canvas_backups, restore_comfyui_canvas
 from ..workflow.canvas_bridge.client import patch_comfyui_canvas
 from ..workflow.canvas_bridge import get_comfyui_canvas
+from ..workflow.composition.region import compose_comfyui_region_repair
 from ..workflow.composition.insert import insert_comfyui_controlnet, insert_comfyui_lora
 from ..workflow.workflow_editor.duplicate import duplicate_workflow
 from .pose import generate_comfyui_pose
@@ -107,6 +108,7 @@ def register(mcp: FastMCP) -> None:
     mcp.tool()(generate_comfyui_pose)
     mcp.tool()(duplicate_workflow)
     mcp.tool()(compose_sdxl_workflow)
+    mcp.tool()(compose_comfyui_region_repair)
     mcp.tool()(insert_comfyui_lora)
     mcp.tool()(insert_comfyui_controlnet)
     mcp.tool()(search_comfyui_nodes)

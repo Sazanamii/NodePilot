@@ -176,7 +176,7 @@ def compose_sdxl_workflow(
         if missing:
             return result
         if pose:
-            registry.include_pose_image(pose.filename)
+            registry.include_input_image(pose.filename)
             result["pose_image"] = pose.filename
         candidate, _, errors = prepare_patch(WorkflowDocument(Path(workflow_path), {}),
                                              graph.operations, registry, draft=seed is None)

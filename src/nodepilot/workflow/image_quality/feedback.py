@@ -27,10 +27,17 @@ class Change(BaseModel):
     reason: str = Field(min_length=1, max_length=500)
 
 
+class RepairRegion(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+    box: list[float] = Field(min_length=4, max_length=4, description="Padded [left,top,right,bottom] in 0..1")
+    prompt: str = Field(min_length=1, max_length=1500)
+
+
 class Feedback(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     preference: Literal["current", "previous", "tie"] | None = None
-    verdict: Literal["keep", "adjust", "review"]
+    verdict: Literal["keep", "adjust", "review", "region"]
+    region: RepairRegion | None = None
     findings: list[str] = Field(max_length=12)
     changes: list[Change] = Field(default_factory=list, max_length=8)
 
@@ -52,6 +59,12 @@ def controls(doc, include_prompt):
 
 
 def preview_feedback(doc, allowed, feedback, object_info_path):
+    if (feedback.verdict == "region") != (feedback.region is not None):
+        raise WorkflowError("Only region verdicts require a repair region")
+    if feedback.region:
+        x, y, r, b = feedback.region.box
+        if not (0 <= x < r <= 1 and 0 <= y < b <= 1) or feedback.changes:
+            raise WorkflowError("Invalid crop or simultaneous global edits")
     if (feedback.verdict == "adjust") != bool(feedback.changes):
         raise WorkflowError("调整结论必须提供修改项，其他结论不能修改工作流")
     if not feedback.changes:

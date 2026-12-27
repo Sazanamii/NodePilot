@@ -493,3 +493,17 @@ inspect_comfyui_images 默认从文件名中的 pose、openpose、skeleton、mas
 add_node 和 set_parameters 均可用 values 或 inputs，二选一。control_after_generate 放在该对象内，可选 fixed、randomize、increment、decrement。add_node 的 title 和 pos 放在操作顶层。修改已有节点可用 {"op":"set_title","node_id":"8","title":"基础采样"} 和 {"op":"move","node_id":"8","pos":[120,360]}。duplicate_workflow 接受 workflow_path 和 out_path，复制时分配新 ID 并拒绝覆盖。
 
 get_comfyui_inventory 增加 controlnet、upscale_models、vae、embeddings。model_status 返回本地默认模型子目录的未过滤状态，available 表示有匹配格式的文件，empty 表示未扫描到模型，missing 表示目录缺失。额外映射的权重目录需结合加载节点的实时选项核对。
+
+### 两阶段高清生成与局部修复
+
+规划时设置 intent.two_pass=true，直接调用 compose_sdxl_workflow 时传 two_pass=true。使用项目 presets.yaml 时，默认放大 1.25 倍，使用 nearest-exact，再按 baseline_refine 采样 20 步，CFG 5，降噪 0.35。可以通过 refine_scale、upscale_method 和 refine_user_params 调整。姿态控制用于第一阶段，第二阶段使用原始文本条件。未启用两阶段且没有指定放大时仍为单次采样。
+
+examples/jk-v-sign-baseline.json 沿用 V3 的节点 8、9、10 和种子，节点 19 解码后直接保存。原始分辨率 832×1216，输出 1040×1520。需要将 examples/jk-v-pose.png 放入 ComfyUI/input。对照时保持两份工作流首轮和次轮的种子、批量大小一致，比较对应序号的图片。
+
+先用 inspect_comfyui_images 检查成片。可选的 review_comfyui_image 在视觉模型给出 region 结论时返回局部修复参数，自动优化流程暂停并记录建议。关闭视觉审核时，外部 Agent 也可直接使用 compose_comfyui_region_repair。
+
+1. 提供 image_path、checkpoint、prompt、box 和新文件名 workflow_path。box 以左上角为原点，顺序为左、上、右、下，均为 0 到 1 的比例。框内需留出过渡边缘。每边至少 64 像素。
+2. 预览返回 crop（像素 x、y、宽、高）、sampling_size 和 image_hash。用相同参数加上 image_hash 和 apply=true，保存独立的 UI 工作流，并把选中的成片作为 PNG 副本放入 ComfyUI 输入目录。
+3. 运行该工作流时，采样器只处理裁剪区域。默认降噪 0.35，边缘羽化 24 像素。最终图保存在 NodePilot/repairs 下。使用独立 SDXL checkpoint，不会自动重放原图 LoRA 或 ControlNet，透明输入会按白底合成。
+
+命令行入口为 nodepilot workflow-region-repair。构建与提交分开，保存工作流不会触发生图。

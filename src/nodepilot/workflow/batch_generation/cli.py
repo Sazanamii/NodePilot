@@ -12,6 +12,11 @@ def _run(args):
 
 
 def register(subparsers):
+    from ..json_cli import register_commands
+    from .tracking import (list_comfyui_batches, get_comfyui_batch_status,
+                           cancel_comfyui_batch, retry_failed_generations)
+    register_commands(subparsers, list_comfyui_batches, get_comfyui_batch_status,
+                      cancel_comfyui_batch, retry_failed_generations)
     parser = subparsers.add_parser("canvas-batch", help="Preview or queue native ComfyUI rounds")
     parser.add_argument("--tab", required=True)
     parser.add_argument("--base-hash", required=True)

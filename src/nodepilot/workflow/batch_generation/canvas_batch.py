@@ -1,6 +1,7 @@
 from typing import Any, Literal, get_args
 
 from ..canvas_bridge.client import _command, _read, backup_canvas
+from .tracking import start_batch, save
 from ..errors import WorkflowError
 from ..workflow_editor import NodeRegistry
 from ..workflow_editor.canvas import CONTROL, update_widgets
@@ -60,12 +61,20 @@ def batch_generate_comfyui(tab: str, base_hash: str, batch_count: int, batch_siz
     if not execute:
         return view
     view.update(backup_canvas(doc), status="unknown", queued_rounds=None)
+    batch = start_batch(batch_count, "canvas", revision=base_hash, batch_size=batch_size,
+                        backup_id=view["backup_id"])
+    view["batch_id"] = batch["batch_id"]
     try:
         reply = _command(action="queue", tab=tab, token=source["token"], canvas=candidate.canvas,
-                         count=batch_count)
+                         count=batch_count, batch_id=batch["batch_id"])
     except WorkflowError as exc:
         return dict(view, reason=str(exc))
     count = reply.get("queued")
     if reply.get("tab") == tab and type(count) is int and 0 <= count <= batch_count:
         view.update(queued_rounds=count, status="queued" if count == batch_count else "partial")
+    if reply.get("tab") == tab:
+        batch["jobs"] = [dict(j, state="pending") for j in reply.get("jobs", [])]
+        batch["queued_rounds"] = view["queued_rounds"]
+        save(batch)
+        view["tracked_rounds"] = len(batch["jobs"])
     return view

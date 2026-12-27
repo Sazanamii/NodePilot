@@ -13,7 +13,7 @@ def _request(path: str, payload: dict | None = None) -> dict:
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
         with opener.open(request, timeout=30) as response:
-            return json.load(response)
+            return json.loads(response.read() or b"{}")
     except urllib.error.HTTPError as exc:
         if path == "/prompt" and exc.code == 400:
             try:

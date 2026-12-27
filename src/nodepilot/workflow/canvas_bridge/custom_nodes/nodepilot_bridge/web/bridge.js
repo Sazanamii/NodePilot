@@ -68,9 +68,29 @@ async function queue(detail, before) {
         if (requestId !== undefined && event?.requestId === requestId &&
             Number.isSafeInteger(event.batchCount)) queued = event.batchCount;
     };
+    const jobs = [];
+    const original = api.queuePrompt;
+    const capture = async function(number, prompt, ...rest) {
+        const ours = prompt?.workflow?.extra?.nodepilot_batch_id === detail.batch_id && detail.batch_id;
+        const seeds = {};
+        if (ours) {
+            for (const [id, node] of Object.entries(prompt.output)) {
+                const seed = node.inputs.seed ?? node.inputs.noise_seed;
+                if (Number.isSafeInteger(seed)) seeds[id] = seed;
+            }
+        }
+        const result = await original.call(this, number, prompt, ...rest);
+        if (ours && result?.prompt_id) jobs.push({prompt_id: result.prompt_id, seeds});
+        return result;
+    };
     batching = true;
     try {
         write(detail, before);
+        if (detail.batch_id && original) {
+            app.graph.extra ??= {};
+            app.graph.extra.nodepilot_batch_id = detail.batch_id;
+            api.queuePrompt = capture;
+        }
         api.addEventListener("promptQueueing", started);
         api.addEventListener("promptQueued", finished);
         try {
@@ -78,8 +98,11 @@ async function queue(detail, before) {
         } catch {
             // A failed request may already have submitted some jobs. Never retry here.
         }
-        return {queued, canvas: snapshot()};
+        return {queued, jobs};
     } finally {
+        if (api.queuePrompt === capture) api.queuePrompt = original;
+        if (detail.batch_id && app.graph.extra?.nodepilot_batch_id === detail.batch_id)
+            delete app.graph.extra.nodepilot_batch_id;
         api.removeEventListener("promptQueueing", started);
         api.removeEventListener("promptQueued", finished);
         batching = false;

@@ -36,6 +36,9 @@ class SQLiteTelemetry:
             task TEXT, action TEXT, stamp REAL, elapsed INTEGER, input INTEGER, output INTEGER,
             hit INTEGER, tokens INTEGER, failed INTEGER, llm INTEGER, images INTEGER,
             ordered INTEGER, extra INTEGER, accepted INTEGER, PRIMARY KEY(task,action))""")
+        db.execute("BEGIN IMMEDIATE")
+        if "would_block" not in {row[1] for row in db.execute("PRAGMA table_info(events)")}:
+            db.execute("ALTER TABLE events ADD COLUMN would_block INTEGER NOT NULL DEFAULT 0")
         db.execute(
             "DELETE FROM events WHERE stamp <= ?",
             (self.clock() - self.settings.retention_days * 86400,),
@@ -47,7 +50,7 @@ class SQLiteTelemetry:
             return
         with closing(self._open()) as db, db:
             db.execute(
-                "INSERT OR IGNORE INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT OR IGNORE INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     _key(event.task_id),
                     _key(event.action_id),
@@ -63,6 +66,7 @@ class SQLiteTelemetry:
                     event.requested_images,
                     event.extra_images,
                     event.accepted,
+                    event.would_block,
                 ),
             )
 
@@ -74,7 +78,7 @@ class SQLiteTelemetry:
             return dict(
                 db.execute(
                     """SELECT count(*) calls, total(elapsed) elapsed_ms,
-                total(input) input_chars, total(output) output_chars, total(hit) cache_hits,
+                total(input) input_chars, total(output) output_chars, total(hit) cache_hits, total(would_block) would_block,
                 CASE WHEN count(tokens)=count(*) THEN sum(tokens) END client_tokens,
                 total(failed) failures, total(llm) llm_decisions, total(images) vision_reviews,
                 total(ordered) requested_images, total(extra) extra_images,

@@ -93,9 +93,11 @@ class Call:
         self.args = args
         self.llm = self.images = 0
         self.hit = False
+        self.would_block = False
         self.started = time.monotonic()
+        self.task_key = str(meta.get("task_id") or uuid.uuid4())
         self.task = Task(
-            task_id=digest(str(meta.get("task_id") or uuid.uuid4())),
+            task_id=digest(self.task_key),
             mode=runtime.settings.default_mode,
             build_only=meta.get("build_only") is True,
         )
@@ -113,6 +115,8 @@ class Call:
             cost=cost,
         )
         decision = self.runtime.coordinator.before(self.task, action)
+        if decision.reason.startswith(("observe:deny:", "observe:pending:", "observe:stop:")):
+            self.would_block = True
         if decision.status != "allow":
             previous = self.runtime.ledger.receipt(self.task.task_id, action.action_id)
             recovery = previous.outcome.model_dump(exclude_none=True) if previous else {}
@@ -129,17 +133,17 @@ class Call:
             cost["variants"] = math.prod(map(len, self.args["axes"].values()))
         elif self.tool == "probe_comfyui_workflow":
             cost["probe_runs"] = 1
-        if (
-            self.tool == "optimize_comfyui_workflow"
-            and self.args.get("use_vision")
-            and self.runtime.settings.rollout == "enforce"
-        ):
+        if self.tool == "optimize_comfyui_workflow" and self.args.get("use_vision"):
             # Do not authorize an unbounded number of output images from a custom graph.
-            if self.args.get("max_rounds", 1) > 1:
-                raise WorkflowError("pending: GPU/image bounds required for automatic extra rounds")
             limits = self.runtime.settings.modes[self.task.mode]
-            if not limits.max_vision_reviews or not limits.max_llm_decisions:
-                raise WorkflowError("pending: no review budget")
+            if (
+                self.args.get("max_rounds", 1) > 1
+                or not limits.max_vision_reviews
+                or not limits.max_llm_decisions
+            ):
+                self.would_block = True
+                if self.runtime.settings.rollout == "enforce":
+                    raise WorkflowError("pending: review budget or GPU/image bounds required")
         return self.reserve("execute", cost)
 
     def finish(self, reserved, data, outcome):
@@ -185,7 +189,7 @@ class Call:
         try:
             self.runtime.stats.record(
                 Event(
-                    task_id=self.task.task_id,
+                    task_id=self.task_key,
                     action_id=self.action_id,
                     tool=self.tool,
                     elapsed_ms=int((time.monotonic() - self.started) * 1000),
@@ -193,6 +197,7 @@ class Call:
                     input_chars=self.input_chars,
                     output_chars=len(encode(data)),
                     cache_hit=self.hit,
+                    would_block=self.would_block,
                     llm_decisions=self.llm,
                     vision_reviews=self.images,
                     requested_images=data.get("requested_images", 0)
@@ -243,6 +248,8 @@ class RuntimeMCP(FastMCP):
                 raise WorkflowError(f"Invalid runtime {field}")
         if "action_id" in options and "task_id" not in options:
             raise WorkflowError("action_id requires task_id")
+        if "build_only" in options and type(options["build_only"]) is not bool:
+            raise WorkflowError("build_only must be a boolean")
         return options
 
     def formatter(self, call):

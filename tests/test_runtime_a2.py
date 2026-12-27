@@ -162,3 +162,24 @@ class Integration(unittest.IsolatedAsyncioTestCase):
         with patch.object(server, "metadata", return_value=dict(task_id="t")):
             await server.call_tool("probe_comfyui_workflow", {"execute": True})
         self.assertEqual(server.ledger.remaining(digest("t"))["probe_runs"], 1)
+
+    async def test_observe_writes_metrics_only(self):
+        server = self.server("observe")
+        telemetry = self.settings.telemetry.model_copy(update={"enabled": True})
+        server.settings = server.settings.model_copy(update={"telemetry": telemetry})
+        server.stats.settings = telemetry
+        calls = []
+
+        @server.tool(name="submit_comfyui_workflow")
+        def submit() -> dict:
+            calls.append(1)
+            return {"prompt_id": "mock"}
+
+        server.ready()
+        with patch.object(
+            server, "metadata", return_value={"task_id": "shadow", "build_only": True}
+        ):
+            await server.call_tool("submit_comfyui_workflow", {})
+        self.assertEqual(calls, [1])
+        self.assertEqual(server.stats.summarize("shadow")["would_block"], 1)
+        self.assertFalse((self.root / "ledger.db").exists())

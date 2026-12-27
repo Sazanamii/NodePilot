@@ -62,6 +62,7 @@ class Event(Record):
     requested_images: NonNegativeInt = 0
     extra_images: NonNegativeInt = 0
     accepted: bool | None = None
+    would_block: bool = False
     cache_hit: bool = False
     client_tokens: int | None = Field(default=None, ge=0)
 

@@ -130,6 +130,8 @@ class SQLiteLedger:
                     any(receipt.actual.get(k, 0) < n for k, n in old.actual.items())
                     or receipt.completed_images < old.completed_images
                     or receipt.submitted_images < old.submitted_images
+                    or (old.outcome.batch_id and old.outcome.batch_id != outcome.batch_id)
+                    or (old.outcome.job_id and old.outcome.job_id != outcome.job_id)
                     or not set(old.outcome.prompt_ids).issubset(outcome.prompt_ids)
                 ):
                     raise ValueError("lost previously confirmed work")

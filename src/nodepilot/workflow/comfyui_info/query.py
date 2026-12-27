@@ -28,6 +28,7 @@ def _build_view(
             "generated_at": report["generated_at"],
             "comfyui_root": report["comfyui_root"],
             "summary": report["summary"],
+            "model_status": report["model_status"],
             "warnings": report["warnings"],
             "snapshot": str(SNAPSHOT_JSON) if report["comfyui_root"] else None,
             "snapshot_state": state,
@@ -50,17 +51,10 @@ def _build_view(
                 )
             ],
             "models": {
-                "base_models": [
-                    model["relative_path"]
-                    for model in report["models"]["base_models"]
-                    if _matches_keyword(keyword, model["name"])
-                ],
-                "loras": [
-                    model["relative_path"]
-                    for model in report["models"]["loras"]
-                    if _matches_keyword(keyword, model["name"])
-                ],
+                key: [m["relative_path"] for m in items if _matches_keyword(keyword, m["relative_path"])]
+                for key, items in report["models"].items()
             },
+            "model_status": report["model_status"],
             "warnings": report["warnings"],
             "snapshot_state": state,
         }

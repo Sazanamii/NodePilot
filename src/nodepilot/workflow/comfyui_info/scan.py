@@ -15,6 +15,7 @@ MODEL_EXTENSIONS = {
     ".pth",
     ".safetensors",
 }
+EXTRA_MODELS = ("controlnet", "upscale_models", "vae", "embeddings")
 BASE_MODEL_DIRECTORIES = ("checkpoints", "diffusion_models", "unet")
 
 
@@ -170,7 +171,7 @@ def scan_models(root: Path, warnings: list[str]) -> dict[str, list[dict[str, Any
     models_root = root / "models"
     if not models_root.is_dir():
         warnings.append(f"模型目录不存在: {models_root}")
-        return {"base_models": [], "loras": []}
+        return {k: [] for k in ("base_models", "loras", *EXTRA_MODELS)}
 
     base_models: list[dict[str, Any]] = []
     for category in BASE_MODEL_DIRECTORIES:
@@ -178,7 +179,8 @@ def scan_models(root: Path, warnings: list[str]) -> dict[str, list[dict[str, Any
     loras = _scan_model_directory(models_root, "loras", warnings)
     base_models.sort(key=lambda model: model["relative_path"].casefold())
     loras.sort(key=lambda model: model["relative_path"].casefold())
-    return {"base_models": base_models, "loras": loras}
+    return {"base_models": base_models, "loras": loras,
+            **{k: _scan_model_directory(models_root, k, warnings) for k in EXTRA_MODELS}}
 
 
 def collect_comfyui_info(
@@ -191,6 +193,7 @@ def collect_comfyui_info(
         models: dict[str, list[dict[str, Any]]] = {
             "base_models": [],
             "loras": [],
+            **{k: [] for k in EXTRA_MODELS},
         }
         warnings.append("未找到 ComfyUI 目录；请使用 --root 或设置 COMFYUI_ROOT")
     else:
@@ -200,7 +203,11 @@ def collect_comfyui_info(
         models = scan_models(comfyui_root, warnings)
 
     return {
-        "schema_version": 2,
+        "schema_version": 3,
+        "model_status": {
+            k: "available" if models[k] else "empty" if comfyui_root and
+            (comfyui_root / "models" / k).is_dir() else "missing" for k in EXTRA_MODELS
+        },
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "comfyui_root": str(comfyui_root) if comfyui_root else None,
         "root_source": root_source,
@@ -210,7 +217,7 @@ def collect_comfyui_info(
             "plugins": len(plugins),
             "enabled_plugins": sum(plugin["enabled"] for plugin in plugins),
             "base_models": len(models["base_models"]),
-            "loras": len(models["loras"]),
+            **{k: len(models[k]) for k in ("loras", *EXTRA_MODELS)},
         },
         "warnings": warnings,
     }

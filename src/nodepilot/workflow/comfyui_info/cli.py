@@ -18,6 +18,7 @@ def _format_summary_text(view: dict[str, Any]) -> str:
         f"底模: {summary['base_models']}",
         f"LoRA: {summary['loras']}",
     ]
+    lines.extend(f"{k}: {summary[k]} ({v})" for k, v in view["model_status"].items())
     if view["snapshot"]:
         lines.append(f"快照: {view['snapshot']}")
     if view["warnings"]:
@@ -41,7 +42,7 @@ def _format_compact_text(view: dict[str, Any]) -> str:
             lines.append(f"  [{state}] {plugin['name']}{version}")
     else:
         lines.append("  未发现")
-    for title, key in (("底模", "base_models"), ("LoRA", "loras")):
+    for title, key in (("底模", "base_models"), ("LoRA", "loras")) + tuple((k, k) for k in view["model_status"]):
         lines.append(f"\n{title} ({len(view['models'][key])}):")
         if view["models"][key]:
             lines.extend(f"  {path}" for path in view["models"][key])

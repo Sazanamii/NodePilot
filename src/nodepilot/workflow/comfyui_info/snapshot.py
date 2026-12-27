@@ -37,12 +37,13 @@ def load_snapshot(path: Path = SNAPSHOT_JSON) -> dict[str, Any]:
         "comfyui_root",
         "plugins",
         "models",
+        "model_status",
         "summary",
         "warnings",
     }
     if (
         not isinstance(report, dict)
-        or report.get("schema_version") != 2
+        or report.get("schema_version") != 3
         or not required.issubset(report)
         or not isinstance(report["comfyui_root"], str)
     ):
@@ -82,7 +83,7 @@ def format_markdown(report: dict[str, Any]) -> str:
     else:
         lines.append("未发现。")
 
-    for title, key in (("底模", "base_models"), ("LoRA", "loras")):
+    for title, key in (("底模", "base_models"), ("LoRA", "loras")) + tuple((k, k) for k in report["model_status"]):
         lines.extend(["", f"## {title}", ""])
         models = report["models"][key]
         if models:

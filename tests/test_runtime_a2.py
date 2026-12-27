@@ -344,6 +344,24 @@ class Integration(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(outcome_for({"status": "failed", "reason": "x"}).error_fingerprint, digest("x"))
         self.assertIsNone(outcome_for({"status": "success", "errors": errors}).error_fingerprint)
 
+    async def test_sampling_counts_image_lists(self):
+        server = self.server()
+        session = SimpleNamespace(create_message=AsyncMock(return_value="ok"))
+
+        @server.tool()
+        async def vision() -> dict:
+            block = SimpleNamespace(content=SimpleNamespace(type="image"))
+            await sample(session, messages=[SimpleNamespace(content=[block.content, block.content])])
+            return dict(status="ok")
+
+        server.ready()
+        with patch.object(server, "metadata", return_value={"task_id": "t"}):
+            await server.call_tool("vision", {})
+        self.assertEqual(session.create_message.await_count, 1)
+        left = server.ledger.remaining(digest("t"))
+        self.assertEqual(left["llm_decisions"], 1)
+        self.assertEqual(left["vision_reviews"], 0)
+
     async def test_blocked_probe(self):
         server = self.server()
 

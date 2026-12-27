@@ -184,7 +184,7 @@ def compose_sdxl_workflow(
         return result
     if pose:
         save_pose(pose)
-    result = apply_workflow_patch(workflow_path, graph.operations, create=True,
+    result = apply_workflow_patch(workflow_path, graph.operations, create=True, layout_roles=graph.roles,
                                   draft=seed is None, object_info_path=object_info_path)
     if pose:
         result["pose_image"] = pose_image

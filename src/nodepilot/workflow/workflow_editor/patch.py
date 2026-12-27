@@ -24,6 +24,7 @@ def apply_workflow_patch(
     refresh_schema: bool = False,
     create: bool = False,
     draft: bool = False,
+    layout_roles: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     if create:
         path = new_workflow_path(workflow_path)
@@ -62,7 +63,10 @@ def apply_workflow_patch(
             "schema_source": registry.source,
         }
 
-    _write_json_atomic(output, candidate.canvas)
+    if create and layout_roles:
+        from ..layout.service import arrange
+        arrange(candidate, layout_roles)
+    _write_json_atomic(output, candidate.canvas, overwrite=overwrite and not create)
     return {
         "success": True,
         "valid": not validate_document(candidate, registry) if draft else True,

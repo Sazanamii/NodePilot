@@ -1,3 +1,3 @@
-from . import diagnostics, experiments, batch_generation, canvas_bridge, comfyui_info, composition, dependencies, execution, image_quality, lora_training, optimization, planner, pose, workflow_editor
+from . import layout, diagnostics, experiments, batch_generation, canvas_bridge, comfyui_info, composition, dependencies, execution, image_quality, lora_training, optimization, planner, pose, workflow_editor
 
-WORKFLOWS = (diagnostics, experiments, comfyui_info, dependencies, workflow_editor, execution, image_quality, lora_training, composition, optimization, planner, pose, canvas_bridge, batch_generation)
+WORKFLOWS = (layout, diagnostics, experiments, comfyui_info, dependencies, workflow_editor, execution, image_quality, lora_training, composition, optimization, planner, pose, canvas_bridge, batch_generation)

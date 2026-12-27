@@ -86,6 +86,8 @@ def compose_comfyui_region_repair(
     except FileExistsError:
         if target.is_symlink() or target.read_bytes() != data:
             raise WorkflowError("Input filename conflict")
+    from ..layout.service import arrange
+    arrange(candidate, graph.roles)
     _write_json_atomic(path, candidate.canvas, overwrite=False)
     return dict(result, status="saved", output_path=str(path), input_path=str(target),
                 revision=candidate.revision)

@@ -36,7 +36,30 @@ if view.get("detail_ref") and isinstance(view.get("nodes"), dict):
 - 读缓存覆盖工作流摘要和本地节点定义。按文件内容、路径、参数及实例隔离，最多 128 项，有效期 60 秒。refresh 绕过已缓存结果并写回新结果。状态、队列、提交和画布写入凭据不缓存。大文件仍需读取并计算摘要。
 - 同步工作流工具在线程池中执行，避免本地扫描、文件校验和 HTTP 等待阻塞同进程的其他 MCP 调用，异步 sampling 工具仍在事件循环中运行。
 - 规划、姿态、修复、视觉共四个采样点在调用客户端前记账。视觉按实际图片条数计费，包含列表内容与嵌套工具结果中的图片，客户端取消记为取消并保留已发生消耗。外层提交仅登记一次动作，实验按组合预占，探测按运行预占。整批原订单保留原轮数。遇到 pending 先使用返回的 prompt_id、batch_id 或 job_id 查询原任务，不能自动重发。未知预占保留到显式对账，可通过 Python 的 SQLiteLedger.reconcile 或 reconcile_unknown 接入。强制模式下，同任务的批次状态、单任务状态和训练任务查询返回终态时，按 prompt_id、batch_id 或 job_id 自动确认未知预占并释放剩余预占，累计记录的实际消耗。运行中、超时、未跟踪、业务 ID 冲突或缺少业务 ID 时继续保留。
-- 目前工具候选路由、目标模式推荐、停止条件、试片轮次和异常抽样提供 Python 接口。原生队列不会自动拆批，MCP 工具总数不变。结算回执区分成功、达到目标、无改善、失败和取消，保留版本与错误指纹供停止策略使用；强制模式下协调器按任务读取账本回执，自动动作在达到目标、无改善、重复错误或存在未对账结果时停止或返回 pending。未配置 GPU 时间和准确的额外出图预算前，强制模式下多轮自动优化返回 pending。仅在明确调用训练入口时启动训练。训练入口按本地模板的 max_train_steps 预占 training_steps，模板步数无法读取或缺失时强制模式返回 pending；模式配置新增 max_gpu_seconds、max_training_steps 和 max_probe_nodes，探测节点数超限时拒绝，GPU 秒数只有结算字段和额度校验，尚无自动估算。
+- 目前工具候选路由、目标模式推荐、停止条件、试片轮次和异常抽样提供 Python 接口。原生队列不会自动拆批，MCP 工具总数不变。结算回执区分成功、达到目标、无改善、失败和取消，保留版本与错误指纹供停止策略使用；强制模式下协调器按任务读取账本回执，自动动作在达到目标、无改善、重复错误或存在未对账结果时停止或返回 pending。未配置 GPU 时间和准确的额外出图预算前，强制模式下多轮自动优化返回 pending。仅在明确调用训练入口时启动训练。训练入口按本地模板的 max_train_steps 预占 training_steps，模板步数无法读取或缺失时强制模式返回 pending；模式配置新增 max_gpu_seconds、max_training_steps 和 max_probe_nodes，探测节点数超限时拒绝，可选 GPU 设备计量的接入边界见下文。
+
+## 执行与并发边界
+
+| 代码位置 | 职责 |
+|---|---|
+| [MCP 适配器](../src/nodepilot/tools/runtime.py) | 注册工具、解析元数据、处理缓存和摘要、传递调用上下文 |
+| [成本映射](../src/nodepilot/runtime/execution/cost.py) | 统一声明实际执行类型。阶段诊断复用探测预算，诊断修复按两组对照预占 |
+| [生命周期](../src/nodepilot/runtime/execution/lifecycle.py) | 预占、停止判断、提交前失败释放、已尝试提交的未知状态保留 |
+| [执行保护](../src/nodepilot/runtime/execution/guard.py) | 在探测、实验、重试、画布队列和训练的实际提交边界校验。每次 HTTP 提交消费一次许可 |
+| [回执解释](../src/nodepilot/runtime/execution/outcomes.py) | 区分成功、取消、无改善、错误和结果未知，排除缺失或重复的批次记录 |
+| [账本](../src/nodepilot/runtime/budget/ledger.py) 与 [对账](../src/nodepilot/runtime/budget/reconciliation.py) | 事务预占、父子动作、部分回执和终态合并。原有 nodepilot.runtime.budget 导入仍有效 |
+| [工作流锁](../src/nodepilot/workflow/workflow_editor/locking.py) | 同一用户临时目录下，按规范化输出路径加进程锁。提交前重读源版本，冲突时重新读取并重建补丁 |
+
+- 新增能触发 GPU 操作的工具时，同步补充成本映射、最终提交保护和模拟测试。普通工具内间接调用也要验证。预览不发起提交。动作来源由服务端指定。自动优化先判断已有结果，子采样独立扣费。账本首次打开时为旧表补充父动作列。迁移后请统一使用同一版本的服务进程。
+- 仅有单个 prompt 的终态不能结算整个批次。带 batch_id 的未知预占需要同一批次的完整终态回执。多 prompt 且没有批次号时，已知结果在 SQLite 中逐个保留。没有业务 ID 的未知请求需要人工核对。已确认的用户订单不会因停止策略自动取消。
+- 文件锁适用于共同使用该协议的 NodePilot 进程。外部编辑器和其他用户目录不受这把锁控制。只读缓存用文件身份、大小和时间戳复用内容哈希，最长 60 秒。对保留所有元数据的外部写入可能存在短暂陈旧。写入前的版本校验始终使用完整工作流。
+- 对缺少全部三项扩展限额的旧版 v1 配置，加载时将 max_training_steps、max_gpu_seconds、max_probe_nodes 补为 0，不写回配置。部分缺项仍视为配置错误。旧配置如需开启探测或训练，请先显式设置对应额度。
+
+### 设备时间
+
+[GpuMeter](../src/nodepilot/runtime/execution/timing.py) 仅由服务端通过 RuntimeMCP 构造参数 gpu_meter 注入。强制模式下，estimate 返回整次操作的正整数秒估算，无法估算时返回 pending。收到完整终态后，measured 可返回实际设备秒数。账本向上取整扣减，同一动作只替换估算一次。实际超额保留真实数值，不自动终止已运行的外部作业。
+
+默认没有注入硬件计量器，max_gpu_seconds 不会单独限制真实硬件运行时间。可用的 ComfyUI 任务时间记录为 execution_ms，缺少可靠数据时留空。设备接口使用模拟计量器验证，未对真实显卡和训练进程进行计量测试。
 
 ## 固定样例对照
 

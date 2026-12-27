@@ -541,8 +541,8 @@ compare_comfyui_batch 需要 batch_id 和 ComfyUI 实际 output_dir，返回本�
 
 以上结构化 CLI 命令将工具名中的下划线改为短横线，用 --args-file 传入参数对象。功能开关见 features.yaml。实验与诊断可独立于视觉模型使用。
 
-## 运行时资源治理开发计划
+## 运行时资源治理
 
-[架构与预算设计](docs/runtime.md) · [多智能体任务分工](docs/runtime-tasks.md) · [配置草案](runtime.yaml)
+[架构与预算设计](docs/runtime.md) · [多智能体任务分工](docs/runtime-tasks.md) · [配置](runtime.yaml) · [接入与验证](docs/runtime-results.md)
 
-当前阶段提供接口骨架，尚未接入执行链。默认保持 off。
+MCP 运行时默认关闭。可通过 observe 观察策略，再选择是否使用 enforce。CLI 保持原调用方式，工作流补丁提交始终校验版本并使用文件锁。

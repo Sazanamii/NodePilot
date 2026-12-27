@@ -3,12 +3,14 @@ from typing import Any
 from mcp.server.fastmcp import Context, FastMCP
 
 from ..workflow.execution import get_job, submit_workflow
+from ..workflow.execution.probe import probe_comfyui_workflow
 from ..workflow.execution.progress import wait_for_job
 
 
 async def wait_comfyui_job(ctx: Context, prompt_id: str, timeout_seconds: int = 300) -> dict[str, Any]:
     """Wait for an existing job. Reports node steps with MCP progress notifications.
-    Timeout never cancels or resubmits. Returns history outputs or structured errors.
+    A client may detach before timeout_seconds. ComfyUI continues independently.
+    Resume via get_comfyui_job(prompt_id). Timeout never cancels or resubmits. Returns history outputs or structured errors.
     """
     count = 0
 
@@ -24,6 +26,7 @@ async def wait_comfyui_job(ctx: Context, prompt_id: str, timeout_seconds: int = 
 
 
 def register(mcp: FastMCP) -> None:
+    mcp.tool()(probe_comfyui_workflow)
     mcp.tool()(wait_comfyui_job)
     mcp.tool(name="submit_comfyui_workflow")(submit_workflow)
     mcp.tool(name="get_comfyui_job")(get_job)

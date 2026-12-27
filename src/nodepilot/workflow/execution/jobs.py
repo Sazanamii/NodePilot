@@ -35,6 +35,10 @@ def submit_workflow(workflow_path: str, base_hash: str | None = None,
                         warnings=health["warnings"])
         if WorkflowDocument.load(workflow_path).revision != doc.revision:
             raise WorkflowError("Workflow changed during dependency verification")
+    return enqueue_document(doc, health["warnings"])
+
+
+def enqueue_document(doc, warnings):
     result = _request("/prompt", {"prompt": doc.data, "extra_data": {
         "extra_pnginfo": {"workflow": doc.canvas}
     }})
@@ -43,7 +47,7 @@ def submit_workflow(workflow_path: str, base_hash: str | None = None,
         return dict(submitted=False, revision=doc.revision, errors=issues or [
             dict(code="prompt_rejected", message="ComfyUI did not return a prompt_id")])
     result.pop("node_errors", None)
-    return dict(result, submitted=True, revision=doc.revision, warnings=health["warnings"] + issues)
+    return dict(result, submitted=True, revision=doc.revision, warnings=warnings + issues)
 
 
 def get_job(prompt_id: str) -> dict[str, Any]:

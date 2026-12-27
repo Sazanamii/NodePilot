@@ -60,7 +60,9 @@ async def wait_for_job(prompt_id, timeout_seconds=300, notify=None, *, poll=get_
             key = job.get("prompt_id", prompt_id)
             remaining = deadline - clock()
             if remaining <= 0:
-                return dict(job, state="timeout", last_state=job["state"], progress=last)
+                return dict(job, state="timeout", last_state=job["state"], progress=last,
+                            next_tool="get_comfyui_job", arguments={"prompt_id": prompt_id},
+                            message="Waiting stopped. ComfyUI may still be running. Check history before retrying.")
             if not attempted:
                 attempted = True
                 try:
@@ -91,7 +93,9 @@ async def wait_for_job(prompt_id, timeout_seconds=300, notify=None, *, poll=get_
                     if notify:
                         await notify(event)
             if clock() >= deadline:
-                return dict(job, state="timeout", last_state=job["state"], progress=last)
+                return dict(job, state="timeout", last_state=job["state"], progress=last,
+                            next_tool="get_comfyui_job", arguments={"prompt_id": prompt_id},
+                            message="Waiting stopped. ComfyUI may still be running. Check history before retrying.")
     finally:
         if socket is not None:
             await socket.close()

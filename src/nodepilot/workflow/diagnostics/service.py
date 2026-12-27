@@ -1,4 +1,8 @@
+from pathlib import Path
+from uuid import UUID, uuid4
+
 from ..errors import WorkflowError
+from ..workflow_editor.storage import _read_json, _write_json_atomic
 from ..execution.probe import probe_comfyui_workflow
 from ..execution.jobs import get_job
 from ..experiments.report import output_path
@@ -26,8 +30,6 @@ def diagnose_comfyui_stages(workflow_path: str, output_id: str | None = None,
                             vae_id: str | None = None) -> dict:
     """Trace a SaveImage/PreviewImage branch automatically. Preview, then execute with revision.
     Pass returned diagnostic_id to read_comfyui_diagnosis. Unknown transforms are reported."""
-    from uuid import uuid4
-    from ..workflow_editor.storage import _write_json_atomic
     doc = WorkflowDocument.load(workflow_path)
     if (execute or base_hash is not None) and base_hash != doc.revision:
         raise WorkflowError("Preview first and supply base_hash")
@@ -70,14 +72,11 @@ def diagnose_comfyui_stages(workflow_path: str, output_id: str | None = None,
 
 
 def receipt(key):
-    from pathlib import Path
-    from uuid import UUID
     return Path(".nodepilot/diagnostics") / (UUID(key).hex + ".json")
 
 
 def read_comfyui_diagnosis(diagnostic_id: str, output_dir: str) -> dict:
     """Compare each stage only to its own upstream branch. Flags are review candidates."""
-    from ..workflow_editor.storage import _read_json, _write_json_atomic
     record = _read_json(receipt(diagnostic_id))
     job = get_job(record["prompt_id"])
     if job["state"] != "success":

@@ -27,9 +27,10 @@ def arrange(doc, roles=None):
         levels[key] = depth
         columns.setdefault(depth, []).append(key)
     groups = []
+    order = {k:i for i,k in enumerate(doc.data)}
     x = 0
     for depth, keys in sorted(columns.items()):
-        keys.sort(key=lambda k: list(doc.data).index(k))
+        keys.sort(key=order.get)
         width = max(max(340, nodes[k]["size"][0]) for k in keys)
         y = 0
         labels = []

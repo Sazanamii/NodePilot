@@ -44,6 +44,8 @@ def plan_comfyui_resources(workflow_path: str, rounds: int = 1,
         plans.append(dict(node_id=k, original_size=size, batch_size=proposed,
                           batch_count=rounds*size//proposed, timing_samples=len(timing),
                           estimated_seconds=round(median(timing)*rounds*size/proposed/1000,1) if timing else None))
+    if len(plans) > 1:
+        warnings.append("Multiple latent branches share a queue. Do not multiply rounds independently.")
     if pressure:
         warnings.append("Less than 20% currently free. Loaded weights may be reusable.")
     if after_oom or failures:

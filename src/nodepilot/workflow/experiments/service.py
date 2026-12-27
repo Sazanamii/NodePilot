@@ -1,5 +1,6 @@
 """Run reproducible Cartesian parameter experiments on copies of a UI graph."""
 from itertools import product
+from uuid import uuid4
 from math import prod
 
 from ..batch_generation.tracking import ROOT, save, start_batch
@@ -71,8 +72,9 @@ def experiment_comfyui_workflow(workflow_path: str, axes: dict[str, list[str | f
         if errors:
             break
         path = (ROOT / batch["batch_id"] / f"{i:02d}.json").resolve()
+        graph.canvas.update(id=str(uuid4()), revision=0)
         _write_json_atomic(path, graph.canvas, overwrite=False)
-        job = dict(index=i, params=params, workflow_path=str(path), state="unknown")
+        job = dict(index=i, params=params, workflow_path=str(path), revision=graph.revision, state="unknown")
         batch["jobs"].append(job)
         save(batch)
         try:

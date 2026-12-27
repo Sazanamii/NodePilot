@@ -173,7 +173,6 @@ def scan_models(root: Path, warnings: list[str]) -> dict[str, list[dict[str, Any
     if not models_root.is_dir():
         warnings.append(f"模型目录不存在: {models_root}")
 
-
     extra = extra_paths(root, warnings)
 
     def scan(category):

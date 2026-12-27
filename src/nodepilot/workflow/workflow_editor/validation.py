@@ -128,9 +128,11 @@ def validate_document(
             name = node["inputs"].get("image")
             local = generated_map(name) or (isinstance(name, str) and
                     re.fullmatch(r"nodepilot-repair-[a-f0-9]{24}\.png", name))
-            if local and name not in (asset_choices(registry.nodes.get("LoadImage", {}), "image") or []):
-                if (input_dir() / name).is_file():
+            if name not in (asset_choices(registry.nodes.get("LoadImage", {}), "image") or []):
+                if local and (input_dir() / name).is_file():
                     registry.include_input_image(name)
+                else:
+                    registry.check_cached_input(name)
         schema = registry.nodes.get(node["class_type"])
         if schema is None:
             errors.append(

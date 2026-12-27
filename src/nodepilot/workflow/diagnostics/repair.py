@@ -47,4 +47,4 @@ def select_comfyui_variant(batch_id: str, index: int, out_path: str) -> dict:
     job = next((j for j in batch["jobs"] if j.get("index") == index), None)
     if batch["kind"] != "experiment" or not job or job["state"] != "success":
         raise WorkflowError("Select a completed experiment variant")
-    return duplicate_workflow(job["workflow_path"], out_path)
+    return duplicate_workflow(job["workflow_path"], out_path, base_hash=job.get("revision"))

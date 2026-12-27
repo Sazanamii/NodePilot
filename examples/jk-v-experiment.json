@@ -1,0 +1,9 @@
+{
+  "workflow_path": "examples/jk-v-sign-baseline.json",
+  "seed": 42,
+  "axes": {
+    "9.upscale_method": ["nearest-exact", "bislerp"],
+    "10.denoise": [0.25, 0.35, 0.45]
+  },
+  "execute": false
+}

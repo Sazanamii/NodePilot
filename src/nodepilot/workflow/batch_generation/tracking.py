@@ -1,5 +1,7 @@
 """Durable batch receipts shared by native queue and experiment jobs."""
 from collections import Counter
+from functools import wraps
+from threading import RLock
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -10,6 +12,17 @@ from ..execution.diagnostics import execution_errors
 from ..workflow_editor.storage import _read_json, _write_json_atomic
 
 ROOT = Path(".nodepilot/batches")
+
+
+_lock = RLock()
+
+
+def serialized(fn):
+    @wraps(fn)
+    def run(*args, **kwargs):
+        with _lock:
+            return fn(*args, **kwargs)
+    return run
 
 
 def path_for(batch_id):
@@ -89,6 +102,7 @@ def refresh(record):
     return record
 
 
+@serialized
 def get_comfyui_batch_status(batch_id: str, update: bool = True) -> dict:
     """Return round IDs, seeds, outputs, failures and timings. update=false works offline."""
     record = _read_json(path_for(batch_id))
@@ -103,6 +117,7 @@ def get_comfyui_batch_status(batch_id: str, update: bool = True) -> dict:
                 untracked=record["requested"]-len(jobs), outputs=files, distinct_images=len(unique))
 
 
+@serialized
 def cancel_comfyui_batch(batch_id: str, execute: bool = False) -> dict:
     """Preview or remove only pending prompts from this batch. Running jobs continue."""
     record = refresh(_read_json(path_for(batch_id)))
@@ -117,6 +132,7 @@ def cancel_comfyui_batch(batch_id: str, execute: bool = False) -> dict:
     return dict(requested=ids, status="requested" if execute else "preview")
 
 
+@serialized
 def retry_failed_generations(batch_id: str, execute: bool = False) -> dict:
     """Preview or retry confirmed failed jobs once from server history as a new batch."""
     record = refresh(_read_json(path_for(batch_id)))

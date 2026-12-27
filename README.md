@@ -507,3 +507,36 @@ examples/jk-v-sign-baseline.json 沿用 V3 的节点 8、9、10 和种子，节�
 3. 运行该工作流时，采样器只处理裁剪区域。默认降噪 0.35，边缘羽化 24 像素。最终图保存在 NodePilot/repairs 下。使用独立 SDXL checkpoint，不会自动重放原图 LoRA 或 ControlNet，透明输入会按白底合成。
 
 命令行入口为 nodepilot workflow-region-repair。构建与提交分开，保存工作流不会触发生图。
+
+## 从批量出图到实验对照
+
+### 追踪任务
+
+更新 nodepilot_bridge 后重启 ComfyUI、刷新页面并重启 MCP。batch_generate_comfyui 执行后返回 batch_id、queued_rounds 和 tracked_rounds。通过 list_comfyui_batches 找回本地记录，用 get_comfyui_batch_status 查询每轮的 prompt_id、种子、状态、耗时和 outputs。distinct_images 按子目录和文件名去重，缓存命中的图片也可能计入。update=false 只读本地记录。
+
+记录位于启动目录下的 .nodepilot/batches。调用查询时同步服务端状态，桥接超时后会检查队列和最近 500 条历史中的批次标记。untracked 表示计划与已记录任务的差额，不能据此断定哪些轮次需要重跑。旧桥接未写入标记的任务无法追溯。cancel_comfyui_batch 仅删除指定批次排队中的任务，retry_failed_generations 仅从仍可查到的明确失败记录创建重试批次。两者默认预览，execute=true 生效。保持同一个 MCP 工作目录和 ComfyUI 实例。
+
+### 六组对照实验
+
+在项目根目录执行以下命令预览。实验使用当前节点定义，若加载节点缺少姿态图，请先刷新节点缓存。
+
+    nodepilot experiment-comfyui-workflow --args-file examples/jk-v-experiment.json
+
+experiment_comfyui_workflow 接受同一份 JSON。axes 的键为节点编号和参数名，最多 32 组。确认预览后传回 revision 作为 base_hash，并指定 execute=true。每组统一设置字面种子和单张批量，写入独立 SaveImage 前缀，保存可拖入画布的 JSON 副本。其他自定义节点可能有额外的随机性或写文件行为。遇到提交异常停止继续提交，已排队任务继续执行。
+
+compare_comfyui_batch 需要 batch_id 和 ComfyUI 实际 output_dir，返回本地 HTML 和各图指标。HTML 直接引用原图，移动原图后链接会失效。按预览从 1 开始的编号调用 select_comfyui_variant，可将成功的实验版本另存到 out_path。实验副本保留固定种子、单张批量和实验输出前缀。remember_comfyui_experiment 通过 batch_id、index、note、verdict 记录 preferred、rejected 或 inconclusive，recall_comfyui_experience 可以按工作流或关键词查询。模型同名不保证版本一致。
+
+### 自动分段诊断
+
+1. diagnose_comfyui_stages 读取 workflow_path，多个保存节点时用 output_id 指定成片分支。核对 chain 和 unknown，传 base_hash 与 execute=true 后得到 diagnostic_id。固定种子默认 42。
+2. read_comfyui_diagnosis 使用 diagnostic_id 和 output_dir 读取结果，按上游关系比较方向梯度比、逐行位移和高通能量。方向比变化超过 1.6 倍、错位占比增加超过 0.12 或能量降低过半会提示复核。缩放也会改变这些值。裁剪不直接比较，融合节点只与底图比较。自定义变换可手动用 probe_comfyui_workflow 补查。
+3. plan_comfyui_diagnostic_repair 生成原参数和单项修改的实验。可指定 node_id、field 和 candidate。放大和细化节点内置 nearest-exact 与 0.35 候选。若已是该值或证据不足，交给 Agent 判断。对照实验执行、比较和选取沿用上一节流程，原文件始终保留。
+
+### 其他工具
+
+- plan_comfyui_resources 读取实时设备信息和相同工作流版本的批次历史。显存空闲低于 20% 或遇到 OOM 时建议单张多轮。没有匹配耗时样本时不提供估算。live=false 仅查本地。
+- inspect_sdxl_compatibility 优先读取 safetensors 元数据，再参考文件名。自动扫描根目录的 extra_model_paths.yaml，多目录同名时无法确认具体文件。启动参数额外指定的其他配置文件不在扫描范围。
+- layout_comfyui_workflow 预览按依赖层排列的节点与分组，apply=true 配合 base_hash 写入新副本。新建 SDXL 和局部修复工作流默认自动分组。
+- extract_comfyui_subgraph 接收 node_ids，可选 include_upstream=true。指定 out_path 导出 UI 草稿，返回跨边界输入和输出。insert_comfyui_subgraph 用 bindings 将片段输入绑定到目标图上游，用 destinations 指定下游接收端。先预览，再传入 base_hash、fragment_hash 和 out_path。新节点重新编号，原目标节点不会自动删除。例如基线节点 9 可用 bindings={"9.samples":["8",0]} 和 destinations={"10.latent_image":["9",0]} 接回。插入时仅支持启用节点和可严格校验的成图。
+
+以上结构化 CLI 命令将工具名中的下划线改为短横线，用 --args-file 传入参数对象。功能开关见 features.yaml。实验与诊断可独立于视觉模型使用。

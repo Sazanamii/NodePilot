@@ -3,6 +3,7 @@ import json
 import os
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 from pathlib import Path
 from typing import Any
 
@@ -39,6 +40,25 @@ class NodeRegistry:
             choices = spec[1].get("options")
         if isinstance(choices, list) and name not in choices:
             choices.append(name)
+
+    def check_cached_input(self, name):
+        """Allow a newly added local image while using a stale local loader cache."""
+        if (self.source != str(SCHEMA_CACHE.resolve()) or not isinstance(name, str)
+                or Path(name).is_absolute() or Path(name).drive
+                or Path(name).suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}):
+            return
+        from ..pose.maps import input_dir
+        from ..comfyui_info.snapshot import ComfyUIInfoError
+        try:
+            if urlsplit(os.environ.get("COMFYUI_URL", DEFAULT_COMFYUI_URL)).hostname not in (
+                    "localhost", "127.0.0.1", "::1"):
+                return
+            base = input_dir().resolve()
+            path = (base / name).resolve()
+            if path.is_relative_to(base) and path.is_file():
+                self.include_input_image(name)
+        except (OSError, ValueError, WorkflowError, ComfyUIInfoError):
+            return
 
     @classmethod
     def load(

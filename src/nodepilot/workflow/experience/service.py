@@ -31,6 +31,8 @@ def remember_comfyui_experiment(batch_id: str, index: int, note: str,
             verdict == "preferred" and job["state"] != "success"):
         raise WorkflowError("Refresh batch status first. Only successful variants can be preferred")
     doc = WorkflowDocument.load(job["workflow_path"])
+    if job.get("revision") and doc.revision != job["revision"]:
+        raise WorkflowError("Experiment workflow changed after submission")
     entry = dict(id=uuid4().hex, created_at=datetime.now(timezone.utc).isoformat(),
                  batch_id=batch_id, index=index, verdict=verdict, note=note,
                  context=context(doc), source_revision=batch["revision"], seed=batch["seed"],

@@ -7,10 +7,11 @@ import unicodedata
 from dataclasses import dataclass
 
 _QUOTES = re.compile(r'"[^"\n]*"|\'[^\'\n]*\'|“[^”]*”|‘[^’]*’|「[^」]*」|『[^』]*』|`[^`]*`')
+_EXT = r"\.(?:json|png|jpe?g|webp|bmp|safetensors)(?![a-z0-9])"
 _PATH = re.compile(
-    r"(?:[A-Za-z]:[\\/])?(?:[A-Za-z0-9_.-]+[\\/])*[A-Za-z0-9_-]+"
-    r"\.(?:json|png|jpe?g|webp|bmp|safetensors)",
-    re.IGNORECASE,
+    r"(?:[A-Za-z]:[\\/]|[\\/])(?:[\w.-]+[\\/])*[\w.-]+" + _EXT
+    + r"|(?:[A-Za-z0-9_.-]+[\\/])*[A-Za-z0-9_.-]+" + _EXT
+    + r"|[\w.-]+" + _EXT, re.IGNORECASE,
 )
 _OUTPUT = re.compile(
     r"(?:保存为|保存成|保存到|另存为|另存|存为|存成|输出到|导出到|save\s+as|save\s+to|"
@@ -19,8 +20,8 @@ _OUTPUT = re.compile(
 )
 _NEGATED = re.compile(
     r"(?:不需要|不要|不用|不能|不|别|无需|禁止|勿|避免|不打算|暂时不|先不)"
-    r"(?:\s*(?:进行|真的|实际|自动|要|能|需要|用|重新|再次))*\s*"
-    r"(?:跑图|出图|提交|执行工作流|执行|生图|生成图片|生成|渲染|排队|跑|"
+    r"(?:\s*(?:直接|马上|立刻|进行|真的|实际|自动|要|能|需要|用|重新|再次))*\s*"
+    r"(?:运行|跑图|出图|提交|执行工作流|执行|生图|生成图片|生成|渲染|排队|跑|"
     r"render(?:ing)?|generate(?:\s+images?)?|run(?:\s+workflow)?|submit|queue|execute)"
     r"(?:\s*测试)?",
     re.IGNORECASE,
@@ -30,6 +31,7 @@ _NEGATED_PROBE = re.compile(
     re.IGNORECASE,
 )
 _NO_RENDER = re.compile(
+    r"\b(?:do not|don't|never|without|no|not)\s+(?:actually\s+)?(?:run|execut|render|submit|queue|generat)\w*|"
     r"(?:不出图|不要出图|不跑图|不跑|不提交|不执行|别跑|别提交|禁止提交|无需出图|"
     r"没有跑图|without\s+rendering|do\s+not\s+run|don't\s+run|no\s+render|not\s+submit|"
     r"without\s+running|do\s+not\s+submit)",
@@ -64,16 +66,22 @@ _NEGATED_TRAIN = re.compile(
     re.IGNORECASE,
 )
 _NEGATED_SUBMIT = re.compile(
-    r"(?:不需要|不要|不用|不|别|无需|禁止|勿)(?:\s*(?:进行|真的|实际|自动|要|能|需要|用))*\s*"
+    r"(?:不需要|不要|不用|不|别|无需|禁止|勿)(?:\s*(?:直接|马上|立刻|进行|真的|实际|自动|要|能|需要|用))*\s*"
     r"(?:跑图|出图|提交|执行|生图|生成图片|渲染|排队|跑)",
     re.IGNORECASE,
 )
-_EXECUTE = re.compile(
-    r"(?:并出图|并生图|直接出图|直接生图|跑图|执行工作流|提交工作流|生成图片|开始训练|"
-    r"启动训练|执行训练|训练完成后|render|generate\s+images?|run\s+workflow|submit|"
-    r"start\s+training|queue\s+it|跑|执行|提交|出图|生图|运行|\brun\b|\bexecute\b)",
+_REQUEST = re.compile(
+    r"(?:^|[，,。;；!！\s]|并且|并|再|然后|后|请|帮我|直接|立即|现在|开始|马上|给我)"
+    r"(?:运行|跑图|跑|执行|提交|出图|生图|生成图片|渲染|排队)"
+    r"(?=$|[\s,，。;；!！<]|一下|一遍|工作流|图片|出图|生图|生成|这个|该|到队列|\d)"
+    r"|<path>\s*(?:跑|运行)一下"
+    r"|(?:^|[,;.!]\s*|\b(?:and|then|please)\s+)(?:run|execute|submit|queue|render|generate images?)\b",
     re.IGNORECASE,
 )
+_QUESTION = re.compile(
+    r"能不能|可不可以|是否|能否|可以.{0,12}吗|[?？]|\b(?:can|could|would|should|will)\b"
+)
+_START_TRAIN = re.compile(r"启动训练|开始训练|执行训练|\bstart training\b")
 _BATCH = re.compile(
     r"(?:\d+\s*(?:轮|张)|每轮|多轮|轮次|批量|batch(?!\s*size)|rounds?|"
     r"images?\s+per\s+round)",
@@ -124,6 +132,8 @@ class Analysis:
     build_only: bool
     only_build: bool
     run: bool
+    start_training: bool
+    uncertain: bool
     preview: bool
     no_submit: bool
     no_training: bool
@@ -154,31 +164,51 @@ class Analysis:
         return tuple(ordered)
 
 
+def _leading_verb(match: re.Match) -> str:
+    # Only split verbs attached directly to an unquoted filename.
+    if match.start() and match.string[match.start()-1].isspace():
+        return ""
+    verb = re.match(
+        r"^(?:请|帮我)?(?:把|将|修改|校验|验证|运行|提交|另存为|保存为|另存|检查)(?=[\w-])",
+        match.group(),
+    )
+    return verb.group() if verb else ""
+
+
 def _mask(text: str) -> str:
     masked = normalize(text)
     masked = _QUOTES.sub(" <quote> ", masked)
-    masked = _PATH.sub(" <path> ", masked)
+    masked = _PATH.sub(lambda m: _leading_verb(m) + " <path> ", masked)
     return re.sub(r"\s+", " ", masked).strip()
 
 
 def _paths(goal: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
     source: list[str] = []
     outputs: list[str] = []
-    for match in _PATH.finditer(goal):
-        token = match.group(0)
-        prefix = unicodedata.normalize("NFKC", goal[max(0, match.start() - 18) : match.start()])
+    # Preserve original path spelling. A quoted prompt may contain a filename.
+    plain = _QUOTES.sub(lambda m: " " * len(m.group()), goal)
+    for match in _QUOTES.finditer(goal):
+        token = match.group()[1:-1]
+        if re.search(_EXT + "$", token, re.I):
+            prefix = goal[:match.start()].rstrip()
+            if not re.search(r"提示词|prompt", prefix[-10:], re.I):
+                bucket = outputs if _OUTPUT.search(prefix) else source
+                if token not in bucket:
+                    bucket.append(token)
+    for match in _PATH.finditer(plain):
+        start = match.start() + len(_leading_verb(match))
+        token = goal[start:match.end()]
+        prefix = unicodedata.normalize("NFKC", goal[max(0, start - 18):start])
         bucket = outputs if _OUTPUT.search(prefix.casefold()) else source
         if token not in bucket:
             bucket.append(token)
-    outputs_set = set(outputs)
-    source = [path for path in source if path not in outputs_set]
     return tuple(source), tuple(outputs)
 
 
 def analyze(goal: str, build_only: bool = False) -> Analysis:
     raw = unicodedata.normalize("NFKC", goal)
     text = _mask(raw)  # normalized casefolded copy for matching; raw paths stay preserved
-    sources, outputs = _paths(raw)
+    sources, outputs = _paths(goal)
     only_build = bool(build_only or _ONLY_BUILD.search(text))
     no_render = bool(_NO_RENDER.search(text) or _NEGATED.search(text))
     no_training = bool(_NEGATED_TRAIN.search(text)) or bool(_PLAN_ONLY.search(text))
@@ -191,7 +221,16 @@ def analyze(goal: str, build_only: bool = False) -> Analysis:
     action = _NEGATED_PROBE.sub(" ", action)
     action = re.sub(r"\s+", " ", action).strip()
     no_submit = bool(build_only or only_build or no_render)
-    run = bool(_EXECUTE.search(action)) and not (only_build or no_render or preview_only)
+    requested = bool(_REQUEST.search(action)) and not re.search(
+        r"(?:请勿|不要|别|无需|禁止|不能|不必|不应|不要再)\s*(?:再|直接|自动|立即|马上|实际|去|帮我)*\s*"
+        r"(?:提交|出图|生图|运行|执行|跑|排队|渲染)", text
+    )
+    uncertain = bool(_QUESTION.search(text) and (requested or _START_TRAIN.search(action)))
+    run = requested and not (only_build or no_render or preview_only or uncertain)
+    start_training = bool(_START_TRAIN.search(action)) and not (
+        uncertain or no_training or only_build or preview_only or no_render
+        or re.search(r"不要|禁止|别|do not|never", text)
+    )
     return Analysis(
         goal=goal,
         text=action,
@@ -202,6 +241,8 @@ def analyze(goal: str, build_only: bool = False) -> Analysis:
         build_only=bool(build_only or only_build or no_render),
         only_build=only_build,
         run=run,
+        start_training=start_training,
+        uncertain=uncertain,
         preview=preview_only,
         no_submit=no_submit or preview_only,
         no_training=no_training or only_build or bool(build_only),

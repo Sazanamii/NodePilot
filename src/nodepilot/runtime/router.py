@@ -200,6 +200,11 @@ class GoalRouter:
             )
 
         # Target conflict: a source file and the live canvas both mentioned.
+        check_run = bool(intent.files and re.search(r"能不能运行|能否运行|是否可运行|能运行吗", goal))
+        if intent.uncertain and not check_run and not has(*VALIDATE_TERMS):
+            return blocked("unknown", "file" if intent.files else "unknown", "needs_input",
+                           "ambiguous_execution", "尚未确认执行范围。",
+                           "只检查可行性，还是需要实际执行？")
         if intent.source_files and intent.canvas:
             return blocked(
                 "edit" if has(*EDIT_TERMS) else "canvas",
@@ -272,7 +277,7 @@ class GoalRouter:
             task = "training"
             target = "training"
             plan = [("list_lora_templates", False), ("plan_lora_training", True)]
-            if intent.run and not intent.no_training:
+            if intent.start_training:
                 plan.extend([(START_TRAIN, True), (GET_JOB, False)])
             hint = "仅在用户明确要求启动训练时才调用 start_lora_training；先提供本地模板与计划。"
             return finish(
@@ -472,7 +477,7 @@ class GoalRouter:
                 reason_value="edit_existing",
             )
 
-        if has(*VALIDATE_TERMS):
+        if has(*VALIDATE_TERMS) or check_run:
             task = "validate"
             if intent.source_files:
                 target = "file"

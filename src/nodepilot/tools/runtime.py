@@ -128,10 +128,11 @@ class Call(Execution):
 class RuntimeMCP(FastMCP):
     """Single local stdio workspace per process. Use plain FastMCP for off."""
 
-    def __init__(self, settings, root: Path, *, gpu_meter: GpuMeter | None = None):
+    def __init__(self, settings, root: Path, *, gpu_meter: GpuMeter | None = None,
+                 instructions: str | None = None):
         from .discovery import INSTRUCTIONS
 
-        super().__init__("nodepilot", instructions=INSTRUCTIONS)
+        super().__init__("nodepilot", instructions=instructions or INSTRUCTIONS)
         self.settings = settings
         self.gpu_meter = gpu_meter
         self.names = set()

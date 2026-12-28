@@ -48,13 +48,27 @@ def register(mcp: FastMCP):
         Returns ordered enabled tools and relevant local inventory without LLM calls, writes to
         workflow files or GPU jobs. Skip this step when you know the next tool.
         """
-        tools = await mcp.list_tools()
-        enabled = {tool.name for tool in tools}
+        catalog = getattr(mcp, "catalog", None)
+        compact = bool(getattr(mcp, "_compact", False) and catalog is not None)
+        exposed = await mcp.list_tools()
+        enabled = set(catalog.names) if catalog is not None else {tool.name for tool in exposed}
         route = GoalRouter().recommend(goal, enabled, build_only)
-        signature = json.dumps({t.name: t.inputSchema for t in tools}, sort_keys=True)
+        signature = json.dumps({t.name: t.inputSchema for t in exposed}, sort_keys=True)
         result = dict(version=__version__, schema_id=hashlib.sha256(signature.encode()).hexdigest()[:12],
-                      tool_count=len(enabled), **route)
+                      tool_count=len(exposed), **route)
+        if catalog is not None:
+            result.update(catalog_id=catalog.version, catalog_count=catalog.count)
         if route["route_status"] == "ready" and route["steps"][:1] == ["get_comfyui_inventory"]:
             inventory = await anyio.to_thread.run_sync(get_comfyui_inventory, keyword)
             result = complete_inventory(result, inventory)
+        if compact and result["route_status"] == "ready" and result["steps"]:
+            next_tool = result["steps"][0]
+            entry = catalog.get(next_tool)
+            required = list(entry.input_schema.get("required", [])) if entry else []
+            result["next_call"] = {
+                "name": "nodepilot_describe",
+                "arguments": {"name": next_tool},
+                "required": required,
+                "required_parameters": required,
+            }
         return result

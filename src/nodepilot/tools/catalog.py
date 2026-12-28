@@ -10,21 +10,62 @@ from dataclasses import dataclass
 
 ENTRY_TOOLS = ("nodepilot_start", "nodepilot_search", "nodepilot_describe", "nodepilot_call")
 COMPACT_ENTRIES = ("nodepilot_search", "nodepilot_describe", "nodepilot_call")
-TRAINING_TOOLS = {
-    "list_lora_templates",
-    "plan_lora_training",
-    "start_lora_training",
-    "get_lora_job",
+# New tools are unclassified until their effects are reviewed.
+OPERATIONS = {
+    "apply_comfyui_workflow_patch": "write",
+    "auto_connect_comfyui_workflow": "write",
+    "batch_generate_comfyui": "execute",
+    "cancel_comfyui_batch": "execute",
+    "compare_comfyui_batch": "write",
+    "compose_comfyui_region_repair": "write",
+    "compose_sdxl_workflow": "write",
+    "diagnose_comfyui_stages": "execute",
+    "duplicate_workflow": "write",
+    "experiment_comfyui_workflow": "execute",
+    "extract_comfyui_subgraph": "write",
+    "generate_comfyui_pose": "write",
+    "get_comfyui_batch_status": "read",
+    "get_comfyui_canvas": "read",
+    "get_comfyui_inventory": "read",
+    "get_comfyui_job": "read",
+    "get_comfyui_node_schema": "read",
+    "get_comfyui_workflow": "read",
+    "get_lora_job": "read",
+    "get_optimization_history": "read",
+    "insert_comfyui_controlnet": "write",
+    "insert_comfyui_lora": "write",
+    "insert_comfyui_subgraph": "write",
+    "inspect_comfyui_images": "read",
+    "inspect_sdxl_compatibility": "read",
+    "layout_comfyui_workflow": "write",
+    "list_comfyui_batches": "read",
+    "list_comfyui_canvas_backups": "read",
+    "list_lora_templates": "read",
+    "lock_comfyui_dependencies": "write",
+    "optimize_comfyui_workflow": "execute",
+    "patch_comfyui_canvas": "write",
+    "plan_comfyui_diagnostic_repair": "execute",
+    "plan_comfyui_repair": "read",
+    "plan_comfyui_resources": "read",
+    "plan_comfyui_workflow": "read",
+    "plan_lora_training": "read",
+    "probe_comfyui_workflow": "execute",
+    "read_comfyui_diagnosis": "read",
+    "recall_comfyui_experience": "read",
+    "remember_comfyui_experiment": "write",
+    "repair_comfyui_workflow": "write",
+    "restore_comfyui_canvas": "write",
+    "retry_failed_generations": "execute",
+    "review_comfyui_image": "read",
+    "review_workflow_result": "read",
+    "search_comfyui_nodes": "read",
+    "select_comfyui_variant": "write",
+    "start_lora_training": "training",
+    "submit_comfyui_workflow": "execute",
+    "validate_comfyui_workflow": "read",
+    "verify_comfyui_dependencies": "read",
+    "wait_comfyui_job": "read",
 }
-EXECUTE_PREFIXES = (
-    "submit_", "batch_", "experiment_", "probe_", "retry_", "cancel_", "diagnose_",
-    "plan_comfyui_diagnostic_repair", "optimize_", "compare_comfyui_batch",
-)
-WRITE_PREFIXES = (
-    "apply_", "patch_", "insert_", "compose_", "duplicate_", "generate_", "lock_",
-    "restore_", "repair_", "remember_", "layout_", "auto_connect_", "select_comfyui_variant",
-    "extract_comfyui_subgraph",
-)
 ALIASES = {
     "插入": "insert add",
     "删除": "delete remove",
@@ -100,16 +141,12 @@ def _one_line(value: str) -> str:
 
 
 def _operation(name: str) -> str:
-    if name in TRAINING_TOOLS:
-        return "training"
-    if name.startswith(EXECUTE_PREFIXES):
-        return "execute"
-    if name.startswith(WRITE_PREFIXES):
-        return "write"
-    return "read"
+    return OPERATIONS.get(name, "unknown")
 
 
 def _previewable(operation: str, schema: dict) -> bool:
+    if operation == "unknown":
+        return False
     if operation == "read":
         return True
     props = schema.get("properties", {}) if isinstance(schema, dict) else {}

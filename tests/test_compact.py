@@ -95,6 +95,7 @@ class CompactCatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(full_business), set(catalog.names))
         for name, tool in full_business.items():
             entry = catalog.get(name)
+            self.assertNotEqual(entry.operation, "unknown", name)
             self.assertEqual(entry.description, tool.description, name)
             self.assertEqual(entry.input_schema, tool.inputSchema, name)
 
@@ -154,6 +155,26 @@ class CompactCatalogTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(recursive["code"], "tool_unavailable")
         with self.assertRaisesRegex(ToolError, "tool_unavailable"):
             await server.call_tool("get_comfyui_workflow", {"workflow_path": str(GRAPH)})
+
+    async def test_sdk_decodes_serialized_arrays_before_validation(self):
+        from mcp.server.fastmcp import FastMCP
+
+        def inspect_nodes(node_ids: list[str]) -> dict:
+            return {"ids": node_ids}
+
+        full = FastMCP("full")
+        compact = compact_class(FastMCP)("compact")
+        for server in (full, compact):
+            server.add_tool(inspect_nodes)
+        attach_catalog(compact, "compact")
+        register_entries(compact)
+        args = {"node_ids": '["2"]'}
+        expected = payload(await full.call_tool("inspect_nodes", dict(args)))
+        actual = payload(await compact.call_tool("nodepilot_call", {
+            "name": "inspect_nodes", "arguments": dict(args),
+        }))
+        self.assertEqual(actual, expected)
+        self.assertEqual(actual["ids"], ["2"])
 
     async def test_disabled_tools_never_enter_catalog(self):
         features = FEATURES.read_text(encoding="utf8")

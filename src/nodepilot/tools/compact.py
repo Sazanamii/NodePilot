@@ -6,7 +6,7 @@ from typing import Any
 
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
-from pydantic import ValidationError
+from . import mcp_adapter
 
 from .catalog import ENTRY_TOOLS, ToolCatalog, error_payload
 
@@ -45,7 +45,7 @@ def compact_class(base):
 
 
 def attach_catalog(server, mode: str) -> ToolCatalog:
-    catalog = ToolCatalog(mode, server._tool_manager.list_tools())
+    catalog = ToolCatalog(mode, mcp_adapter.registered(server))
     server.catalog = catalog
     server._compact = mode == "compact"
     return catalog
@@ -121,26 +121,7 @@ def register_entries(server):
                 "tool_unavailable", tool=name,
                 hint="Only enabled business tools can be dispatched through nodepilot_call.",
             )
-        tool = server._tool_manager.get_tool(name)
-        if tool is None:
-            return error_payload(
-                "tool_unavailable", tool=name,
-                hint="Tool is not registered; refresh the tool catalog.",
-            )
-        model = getattr(getattr(tool, "fn_metadata", None), "arg_model", None)
-        if model is not None:
-            try:
-                model.model_validate(arguments)
-            except ValidationError as exc:
-                first = exc.errors()[0]
-                field = ".".join(str(part) for part in first.get("loc", ())) or "arguments"
-                return error_payload(
-                    "invalid_arguments", tool=name, field=field,
-                    hint=str(first.get("msg", "Invalid argument"))[:200],
-                )
-        return await server._tool_manager.call_tool(
-            name, arguments, context=ctx, convert_result=False
-        )
+        return await mcp_adapter.dispatch(server, ctx, name, arguments)
 
     for fn, name in (
         (nodepilot_search, "nodepilot_search"),

@@ -10,6 +10,16 @@
 
 对比客户端时记录 version、schema_id、tool_count 和实际首个工具名。相同版本、功能开关和依赖环境下应看到相同的工具签名。看不到 nodepilot_start 或规划接口缺少 graph 时检查启动路径并重连。客户端是否加载指导和首选工具取决于客户端及所用模型，服务端只能观察到发往本服务的请求。
 
+## 工具模式：完整与精简
+
+`NODEPILOT_TOOL_MODE` 控制首次 `tools/list` 的展示方式，未设置时为 `full`，非法值会让服务拒绝启动。切换后需要重启 MCP 并刷新客户端工具列表。该模式与 `features.yaml`、`runtime.yaml` 的 `rollout` 相互独立。
+
+- `full`：保留全部已启用工具，名称、签名、直接调用和返回结构不变。
+- `compact`：只公开 `nodepilot_start`、`nodepilot_search`、`nodepilot_describe`、`nodepilot_call` 四个入口。`nodepilot_start` 的 `steps` 和 `next_tool` 仍是逻辑工具名，并通过 `next_call` 指向 `nodepilot_describe`；搜索用于发现名称，描述一次加载单个工具的完整输入定义，已知名称和参数时可直接通过 `nodepilot_call(name, arguments)` 调用。精简目录由已启用工具生成，关闭的工具在搜索、描述、转发和直接调用中均不可达。
+- 回退：删除 `NODEPILOT_TOOL_MODE` 或设为 `full`，重启 MCP 并刷新客户端。模式切换不修改功能开关或运行时预算，也不会取消已排队任务。
+
+离线基线、验证范围和指标见 [P0 结果](docs/P0-results.md)。
+
 ## 按需启用 MCP 工具
 
 编辑 [features.yaml](features.yaml) 后重启 NodePilot MCP 服务，并让客户端刷新工具列表或新建会话。仓库的 features.yaml 已开启全部工具，包括视觉审查与自动迭代。关闭的工具不会注册，Agent 也不能通过 MCP 直接调用它们。

@@ -31,6 +31,12 @@
 - stdio 的 stdout 只用于 MCP 协议，禁止普通 print 或日志污染。
 - 修改 `mcp.json` 后仅新会话生效；验证时使用新会话并检查真实 MCP 工具调用，不能只验证模块导入。
 
+## 工具模式
+
+- `NODEPILOT_TOOL_MODE` 未设置或为 `full` 时保持完整模式，直接调用已启用工具；为 `compact` 时只公开 `nodepilot_start`、`nodepilot_search`、`nodepilot_describe`、`nodepilot_call`。
+- 精简模式下，入口推荐的逻辑工具名通过 `nodepilot_call(name, arguments)` 调用；参数不清楚时先调用 `nodepilot_describe` 获取单个完整定义，不要假设隐藏业务工具可直接调用。搜索、描述和转发沿用原功能开关、运行时预算、版本校验与返回结构。
+- 回退时删除环境变量或设为 `full`，重启 MCP 并刷新客户端，不改 `features.yaml`、`runtime.yaml` 或已排队任务。基线见 [P0 结果](docs/P0-results.md)。
+
 ## 工作流编辑
 
 - 工作流文件使用可拖入画布的 ComfyUI UI 0.4 JSON。执行协议仅在内存中转换。保留手动布局和控件，草稿待填种子用 set_seeds 统一写入。

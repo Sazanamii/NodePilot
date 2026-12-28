@@ -7,6 +7,9 @@ import anyio
 from mcp.server.fastmcp import FastMCP
 
 from .. import __version__
+from ..runtime.clarification.resolver import Clarification
+from ..runtime.clarification.policy import clarify
+from ..runtime.intent import analyze
 from ..runtime.router import GoalRouter
 from .inventory import get_comfyui_inventory
 
@@ -18,6 +21,8 @@ INSTRUCTIONS = (
     "or call the relevant enabled tool directly. Reuse results. "
     "For custom topology use plan_comfyui_workflow(graph=...) when available. "
     "Validate editable UI JSON before delivery. Build-only means no queue, probe or training. "
+    "When needs_input, ask the returned questions, then reuse the original goal and "
+    "clarification with cumulative answers (values, not letters). Do not execute while blocked. "
     "If tool signatures differ, refresh the MCP connection."
 )
 
@@ -35,24 +40,52 @@ def complete_inventory(route: dict, inventory: dict) -> dict:
     if remaining:
         result["next_tool"] = remaining[0]
     else:
-        result.update(route_status="complete", reason_code="query_complete", next_tool=None)
+        result.update(can_proceed=False, route_status="complete", reason_code="query_complete", next_tool=None)
     return result
+
+
+def recommend(brief, goal, state, enabled):
+    initial = analyze(goal, state.build_only)
+    updated = analyze(brief, state.build_only)
+    # A follow-up can restrict the original action, but cannot grant new execution.
+    restricted = (state.build_only or (updated.run and not initial.run)
+                  or (updated.start_training and not initial.start_training))
+    route = GoalRouter().recommend(brief, enabled, restricted)
+    steps = route["steps"]
+    pose = "generate_comfyui_pose"
+    compose = "compose_sdxl_workflow"
+    if compose in steps:
+        reference = state.answers.get("reference") or any(
+            path.lower().endswith((".jpg", ".png", ".jpeg", ".webp")) for path in updated.files)
+        if reference and pose in steps:
+            steps.remove(pose)
+        elif not reference and pose in enabled and pose not in steps:
+            if analyze(state.answers.get("enhancement", "")).has("姿态", "比耶", "pose"):
+                steps.insert(steps.index(compose), pose)
+        route["next_tool"] = steps[0]
+    return clarify(route, brief, state)
 
 
 def register(mcp: FastMCP):
     @mcp.tool()
     async def nodepilot_start(goal: str, keyword: str | None = None,
-                              build_only: bool = False) -> dict:
+                              build_only: bool = False,
+                              clarification: Clarification | None = None) -> dict:
         """Start here for ComfyUI workflows, image generation, edits, diagnosis and LoRA training.
         搭建工作流、画图、修改节点、查模型、排查模糊时优先用此入口。只搭建时传 build_only=true。
         Returns ordered enabled tools and relevant local inventory without LLM calls, writes to
         workflow files or GPU jobs. Skip this step when you know the next tool.
         """
+        state = (clarification or Clarification()).bind(goal, build_only)
+        if state.cancelled:
+            return dict(route_status="cancelled", can_proceed=False, steps=[], next_tool=None,
+                        completed=[], reason_code="user_cancelled")
         catalog = getattr(mcp, "catalog", None)
         compact = bool(getattr(mcp, "_compact", False) and catalog is not None)
         exposed = await mcp.list_tools()
         enabled = set(catalog.names) if catalog is not None else {tool.name for tool in exposed}
-        route = GoalRouter().recommend(goal, enabled, build_only)
+        brief = state.brief(goal)
+        route = recommend(brief, goal, state, enabled)
         signature = json.dumps({t.name: t.inputSchema for t in exposed}, sort_keys=True)
         result = dict(version=__version__, schema_id=hashlib.sha256(signature.encode()).hexdigest()[:12],
                       tool_count=len(exposed), **route)

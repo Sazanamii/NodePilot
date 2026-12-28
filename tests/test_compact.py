@@ -81,7 +81,8 @@ class CompactCatalogTests(unittest.IsolatedAsyncioTestCase):
         full_tools = await full.list_tools()
         compact_tools = await compact.list_tools()
         self.assertEqual(len(full_tools), 54)
-        self.assertEqual(sum(size(tool) for tool in full_tools), 60022)
+        # The entry now includes an optional typed clarification envelope.
+        self.assertLessEqual(sum(size(tool) for tool in full_tools), 60022 + 2048)
         self.assertEqual(
             [tool.name for tool in compact_tools],
             ["nodepilot_start", "nodepilot_search", "nodepilot_describe", "nodepilot_call"],

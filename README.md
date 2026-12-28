@@ -20,6 +20,17 @@
 
 离线基线、验证范围和指标见 [P0 结果](docs/P0-results.md)。
 
+## 搭建前澄清需求
+
+对“搭建一个动漫人物工作流，画质高一点”这类请求，调用 `nodepilot_start` 后检查 `route_status`。收到 `needs_input` 时，Agent 将 `questions` 展示给用户，暂停后续工具。最多两轮、每轮三题。必要输入仍缺失时保持阻塞。已确定的任务可直接使用业务工具。
+
+续接时保留原 `goal`、`build_only` 和返回的 `clarification` 对象。将“1A，2C”映射成实际选项，合并到 `answers`，例如 `{"style":"清晰赛璐璐","composition":"全身"}`。把“右手比耶，只搭建”等补充原话累计写入 `additional_requirements`。收到 `ready` 后，Agent 按 `resolved_requirements` 设置工作流参数。严格参考图需由后续工具核对路径与可用性。
+
+- 默认 `auto` 对人物搭建中的画风和构图缺口提问。明确自由发挥时跳过创意选择。
+- 传 `clarification={"mode":"interactive"}` 主动询问特殊需求，使用 `autonomous` 跳过可选问题。
+- 用户取消时将 `cancelled` 设为 true。切换任务时重新开始，避免复用旧答案。确认实际执行属于新的操作请求。
+- 对话状态由客户端保存。服务端不等待真人回复，不向其他模型发请求。重启 MCP 服务并刷新工具清单后使用新参数。
+
 ## 按需启用 MCP 工具
 
 编辑 [features.yaml](features.yaml) 后重启 NodePilot MCP 服务，并让客户端刷新工具列表或新建会话。仓库的 features.yaml 已开启全部工具，包括视觉审查与自动迭代。关闭的工具不会注册，Agent 也不能通过 MCP 直接调用它们。

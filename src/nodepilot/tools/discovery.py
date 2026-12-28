@@ -4,7 +4,6 @@ import hashlib
 import json
 
 import anyio
-
 from mcp.server.fastmcp import FastMCP
 
 from .. import __version__
@@ -23,6 +22,23 @@ INSTRUCTIONS = (
 )
 
 
+def complete_inventory(route: dict, inventory: dict) -> dict:
+    """Fold an already-executed inventory step into completed and advance the plan."""
+    result = dict(route)
+    result["inventory"] = inventory
+    if route.get("route_status") != "ready" or route.get("steps", [None])[0] != "get_comfyui_inventory":
+        result["completed"] = ["get_comfyui_inventory"]
+        return result
+    remaining = list(route["steps"])[1:]
+    result["completed"] = ["get_comfyui_inventory"]
+    result["steps"] = remaining
+    if remaining:
+        result["next_tool"] = remaining[0]
+    else:
+        result.update(route_status="complete", reason_code="query_complete", next_tool=None)
+    return result
+
+
 def register(mcp: FastMCP):
     @mcp.tool()
     async def nodepilot_start(goal: str, keyword: str | None = None,
@@ -38,8 +54,7 @@ def register(mcp: FastMCP):
         signature = json.dumps({t.name: t.inputSchema for t in tools}, sort_keys=True)
         result = dict(version=__version__, schema_id=hashlib.sha256(signature.encode()).hexdigest()[:12],
                       tool_count=len(enabled), **route)
-        if route["steps"][:1] == ["get_comfyui_inventory"]:
-            result["inventory"] = await anyio.to_thread.run_sync(get_comfyui_inventory, keyword)
-            result["steps"] = route["steps"][1:]
-        result["next_tool"] = result["steps"][0] if result["steps"] else None
+        if route["route_status"] == "ready" and route["steps"][:1] == ["get_comfyui_inventory"]:
+            inventory = await anyio.to_thread.run_sync(get_comfyui_inventory, keyword)
+            result = complete_inventory(result, inventory)
         return result

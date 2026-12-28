@@ -50,7 +50,8 @@ class FixtureCorpus(unittest.TestCase):
         self.assertEqual(len({row["id"] for row in rows}), len(rows))
         self.assertGreaterEqual(len({row["goal"] for row in rows}), 120)
         keys = {"id", "goal", "build_only_arg", "disabled", "task", "target", "route_status",
-                "reason_code", "constraints", "steps", "required", "forbidden", "first_step"}
+                "reason_code", "constraints", "steps", "required", "forbidden", "first_step",
+                "completed"}
         targets = {"new", "file", "canvas", "image", "job", "training", "inventory", "unknown"}
         statuses = {"ready", "needs_input", "unsupported", "complete"}
         constraints = {"preview_only", "no_submit", "no_training", "no_overwrite"}

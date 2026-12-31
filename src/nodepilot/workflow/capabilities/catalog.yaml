@@ -1,0 +1,28 @@
+text_to_image:
+  nodes: [CheckpointLoaderSimple, CLIPTextEncode, EmptyLatentImage, KSampler, VAEDecode, SaveImage]
+  dimensions: [subject, theme, composition]
+  asset: checkpoint
+  cost: base
+  risk: Check aspect ratio and checkpoint family
+native_refinement:
+  nodes: [KSampler, VAEDecode, SaveImage]
+  dimensions: [details]
+  cost: extra_pass
+  risk: Denoising may change identity
+openpose:
+  nodes: [LoadImage, ControlNetLoader, ControlNetApplyAdvanced]
+  dimensions: [subject, composition]
+  asset: pose_model
+  cost: controlnet
+  risk: Requires keypoints or reference, check hand alignment
+style_lora:
+  nodes: [LoraLoader]
+  dimensions: [style, lighting]
+  asset: lora
+  cost: model_patch
+  risk: Check trigger and training base
+regional_background:
+  nodes: [ConditioningSetAreaPercentage, ConditioningCombine, CLIPTextEncode]
+  dimensions: [environment, composition]
+  cost: conditioning
+  risk: Top 45 percent only

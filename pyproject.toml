@@ -28,3 +28,5 @@ namespaces = false
 [tool.setuptools.package-data]
 "nodepilot.workflow.parameters" = ["lora_profiles.json"]
 "nodepilot.workflow.canvas_bridge" = ["custom_nodes/nodepilot_bridge/__init__.py", "custom_nodes/nodepilot_bridge/web/*.js"]
+
+"nodepilot.workflow.capabilities" = ["catalog.yaml"]

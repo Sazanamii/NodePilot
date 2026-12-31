@@ -2,6 +2,43 @@
 
 通过 CLI 或 MCP 查询本地 ComfyUI 环境、搭建 UI 画布、启动独立 LoRA 训练、提交任务并查询结果。环境清单仅扫描文件。执行任务需要已启动的 ComfyUI。
 
+## 新建工作流的任务编排
+
+用 `nodepilot_start` 开始新建任务。把用户原话放在 `goal`，不要把 Agent 构思的画风、人物或镜头补进原文。后续每次调用沿用同一原文和返回的 `task_id`。新建任务优先遵循 `required_action`，旧的 steps 是可直调模式的提示。编排路径不会排队、训练或请求模型。
+
+| 阶段 | 继续方式 |
+| --- | --- |
+| waiting_user | 向用户展示 questions。取得回答后传 `flow={"task_id":"…","action":"answer"}` 与顶层 `clarification.answers`。可明确回答“跳过”。禁止用 Agent 的猜测填充答案 |
+| confirmed | 使用 action=plan。flow.plan 放 checkpoint、intent、selected、lora、pose_model 等，或传 checkpoint 和 graph。只给底模时可先查看预检结果 |
+| planned | 核对 proposal 和 can_build，只有允许保存时才传 action=build 与 flow.workflow_path。使用新文件名，禁止自动覆盖。可在 plan 指定 flow.seed，否则未设种子时由服务端补齐 |
+| built | 文件已生成，校验未通过或中断。可用 action=validate 重新检查，禁止重复提交 build |
+| completed | 查看 output_path、validation 与 trace，确认交付内容 |
+| failed | 写入结果需人工核对，禁止自动重复写入 |
+
+例如用户只要求搭建时，处理提问后的规划请求如下。实际使用请替换任务编号、原文、模型和创作描述。
+
+```json
+{
+  "goal": "春天花田的少女，只搭建工作流，不用实际跑",
+  "build_only": true,
+  "flow": {
+    "task_id": "替换为入口返回值",
+    "action": "plan",
+    "plan": {
+      "checkpoint": "animagine-xl-4.0-opt.safetensors",
+      "intent": {"subject": "girl standing in a blooming spring meadow"},
+      "selected": ["native_refinement"]
+    }
+  }
+}
+```
+
+普通组合方案自动预检节点、权重和模型卡，启用实验经验时读取匹配摘要。自定义 graph 保留手动设计，跳过普通组合器的候选检索。用 action=status 读取原文、答案、方案与最近 40 条事件。action=cancel 结束尚未完成的对话任务，不删除文件、不终止正在处理的调用。任务保存在本机单用户 MCP 进程内，最多 64 个，重启或淘汰后需重新开始。不同请求使用独立任务编号。
+
+- `NODEPILOT_ORCHESTRATION=guided` 为默认模式，保留直接调用，只有通过 flow 的调用纳入任务记录。
+- `NODEPILOT_ORCHESTRATION=strict` 适合专用搭建会话，隐藏并拒绝直接调用写入、执行和训练类工具。新建工作流由 flow 分派。切换环境变量后重启服务，其他会话仍可用 guided 编辑或生成。
+- 严格模式检查调用顺序，不验证用户身份。服务无法独立核实客户端传入的原话与答案是否出自真人，无法限制外部脚本或其他服务。只预览时不可使用 build。
+
 ## Agent 调用入口
 
 在工作区或 NodePilot 仓库根目录启动 Agent。Codex 与 Kimi Code 的项目指导见 AGENTS.md，Claude Code 见 CLAUDE.md。MCP 初始化同时返回服务指导。重启 MCP 并让客户端刷新工具列表后，在新会话中测试。
@@ -22,7 +59,7 @@
 
 ## 搭建前澄清需求
 
-通过 `nodepilot_start` 新建工作流时，读取 `art_direction` 中的主题、主体、构图、光影、色彩、环境、风格和细节。用户未指定的维度默认开放。Agent 结合原文设计画面，将要求落实到提示词、模型、画幅、姿态控制和节点连接。直接调用业务工具会跳过问答。
+通过 `nodepilot_start` 新建工作流时，读取 `art_direction` 中的主题、主体、构图、光影、色彩、环境、风格和细节。用户未指定的维度默认开放。Agent 结合原文设计画面，将要求落实到提示词、模型、画幅、姿态控制和节点连接。在 guided 模式直接调用业务工具会跳过问答。
 
 例如“搭建站在海边的动漫少女工作流”可围绕情绪、人物与海面的比例、光色关系提问。Agent 根据海边场景组织语言，允许用户混合方向、自定义或跳过。不要展示固定画风菜单。每轮最多三题，最多两轮。收到 `needs_input` 时暂停执行，必要信息不足时等待补充。
 

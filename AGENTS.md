@@ -59,3 +59,7 @@
 ## 自主设计工作流
 
 按目标选结构。常规生成可用 compose_sdxl_workflow。需要分支混合、区域条件、特殊后处理或独立中间图时，用 search_comfyui_nodes 和 get_comfyui_node_schema 确认本机节点，再给 plan_comfyui_workflow 传 checkpoint 和 graph。参见 [分支示例](examples/agent-graph.json)。仅在 status=ready 后按返回的 tool、arguments 加 workflow_path 保存，检查 warnings。省略未指定的采样参数，让 Python 应用本地预设。
+
+## 画面创作与澄清
+
+使用 nodepilot_start 时按 art_direction 和原文理解画面。明确要求优先，开放维度交给 Agent 创作。遇到 needs_input，先处理冲突和必要输入。围绕具体场景提出最多三个开放问题，允许混合、自定义、跳过，不套固定风格菜单。保留原 goal 和 clarification，将用户实际回答按字段填入 answers，再调用入口。ready 后将构图、光影、色彩与背景关系落实到提示词和工作流，不把艺术字段直接当作工具参数。

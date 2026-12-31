@@ -23,6 +23,9 @@ INSTRUCTIONS = (
     "Validate editable UI JSON before delivery. Build-only means no queue, probe or training. "
     "When needs_input, ask the returned questions, then reuse the original goal and "
     "clarification with cumulative answers (values, not letters). Do not execute while blocked. "
+    "For art_direction, keep the original brief and locked constraints. Adapt preferred values "
+    "and create freely in open areas. Tailor questions to the scene, allow mixing and skipping. "
+    "Use the resolved direction in prompts, composition and node choices. Never pass it as raw tool kwargs. "
     "If tool signatures differ, refresh the MCP connection."
 )
 

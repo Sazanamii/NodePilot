@@ -24,11 +24,11 @@ class ClarificationTest(unittest.IsolatedAsyncioTestCase):
         for mode in ("full", "compact"):
             goal = "帮我搭建一个动漫人物工作流，画质高一点"
             first = await self.start(goal, mode=mode, build_only=True)
-            self.assertEqual(first["missing_fields"], ["style", "composition"])
+            self.assertEqual(first["missing_fields"], ["theme", "composition", "color"])
             self.assertFalse(first["steps"])
             self.assertNotIn("next_call", first)
             state = first["clarification"]
-            state["answers"]["style"] = "清晰赛璐璐"
+            state["answers"].update(style="清晰赛璐璐", theme="宁静", color="冷色", lighting="侧光")
             second = await self.start(goal, state, mode)
             self.assertEqual(second["missing_fields"], ["composition"])
             state = second["clarification"]
@@ -69,3 +69,56 @@ class ClarificationTest(unittest.IsolatedAsyncioTestCase):
         result = await self.start("搭建人物工作流", state)
         self.assertEqual(result["route_status"], "cancelled")
         self.inventory.assert_not_called()
+
+    async def test_scene_direction(self):
+        goal = "只搭建一个站在海边的动漫少女工作流"
+        first = await self.start(goal)
+        self.assertEqual(first["missing_fields"], ["theme", "composition", "color"])
+        self.assertIn("海边", first["questions"][1]["text"])
+        self.assertEqual(first["questions"][-1]["fields"], ["color", "lighting"])
+        self.assertTrue(all("options" not in q for q in first["questions"]))
+        art = first["art_direction"]
+        self.assertEqual(len(art), 8)
+        self.assertEqual(art["environment"], {"state": "locked", "value": "海边"})
+        self.assertEqual(art["lighting"]["state"], "open")
+        state = first["clarification"]
+        state["answers"].update(theme="潮汐退去后的平静", color="青灰色混合铜绿",
+                                composition="人物居右，左侧留白", lighting="低角度光")
+        state["controls"] = {"color": "preferred"}
+        done = await self.start(goal, state)
+        self.assertTrue(done["can_proceed"])
+        self.assertEqual(done["art_direction"]["color"]["state"], "preferred")
+        self.assertEqual(done["art_direction"]["theme"]["value"], "潮汐退去后的平静")
+        self.assertNotIn("submit_comfyui_workflow", done["steps"])
+
+    async def test_control_and_conflict(self):
+        goal = "搭建静物工作流，自由发挥"
+        state = {"mode": "autonomous", "controls": {"lighting": "conflict", "style": "open"}}
+        first = await self.start(goal, state)
+        self.assertEqual(first["missing_fields"], ["lighting"])
+        self.assertEqual(first["steps"], [])
+        resumed = first["clarification"]
+        resumed["answers"]["lighting"] = "天窗投影"
+        ready = await self.start(goal, resumed)
+        self.assertEqual(ready["art_direction"]["lighting"]["state"], "locked")
+        self.assertEqual(ready["art_direction"]["style"]["state"], "open")
+        self.assertTrue(ready["can_proceed"])
+
+    async def test_open_preferred_and_strict(self):
+        ready = await self.start("搭建静物工作流，尽量用暖色，不要逆光", {"creative_freedom": "strict"})
+        self.assertTrue(ready["can_proceed"])
+        self.assertEqual(ready["art_direction"]["color"]["state"], "preferred")
+        self.assertEqual(ready["art_direction"]["lighting"]["value"], "不要逆光")
+        still = await self.start("搭建一幅静物画工作流")
+        self.assertFalse(any("人物" in q["text"] for q in still["questions"]))
+        en = await self.start("Build an anime girl workflow at the beach")
+        self.assertIn("feel", en["question"])
+
+    async def test_framing_conflict_before_creative_questions(self):
+        goal = "搭建人物工作流，必须全身同时必须脸部特写"
+        result = await self.start(goal, {"mode": "autonomous"})
+        self.assertEqual(result["reason_code"], "art_constraint")
+        self.assertEqual(result["missing_fields"], ["composition"])
+        state = result["clarification"]
+        state["answers"]["composition"] = "全身"
+        self.assertTrue((await self.start(goal, state))["can_proceed"])

@@ -5,3 +5,7 @@
 常规搭建用 compose_sdxl_workflow，自主设计用 plan_comfyui_workflow 的 graph 参数。编辑已有工作流先读 get_comfyui_workflow。交付前用 validate_comfyui_workflow 校验可拖放的 UI JSON。只搭建时传 build_only=true 给入口，避免提交出图、探测和训练。工具不可用时说明缺失能力，再选择可行方式。开发 NodePilot 源码时可直接使用常规编程工具。
 
 工具模式默认完整直调；若服务以 `NODEPILOT_TOOL_MODE=compact` 启动，只公开 `nodepilot_start`、`nodepilot_search`、`nodepilot_describe`、`nodepilot_call`，推荐名称需经 `nodepilot_call(name, arguments)` 调用，未知参数先用 `nodepilot_describe` 加载单个定义。回退时移除该环境变量或设为 `full`，重启并刷新客户端。
+
+## 画面创作与澄清
+
+使用 nodepilot_start 时按 art_direction 和原文理解画面。明确要求优先，开放维度交给 Agent 创作。遇到 needs_input，先处理冲突和必要输入。围绕具体场景提出最多三个开放问题，允许混合、自定义、跳过，不套固定风格菜单。保留原 goal 和 clarification，将用户实际回答按字段填入 answers，再调用入口。ready 后将构图、光影、色彩与背景关系落实到提示词和工作流，不把艺术字段直接当作工具参数。

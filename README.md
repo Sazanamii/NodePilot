@@ -22,14 +22,26 @@
 
 ## 搭建前澄清需求
 
-对“搭建一个动漫人物工作流，画质高一点”这类请求，调用 `nodepilot_start` 后检查 `route_status`。收到 `needs_input` 时，Agent 将 `questions` 展示给用户，暂停后续工具。最多两轮、每轮三题。必要输入仍缺失时保持阻塞。已确定的任务可直接使用业务工具。
+通过 `nodepilot_start` 新建工作流时，读取 `art_direction` 中的主题、主体、构图、光影、色彩、环境、风格和细节。用户未指定的维度默认开放。Agent 结合原文设计画面，将要求落实到提示词、模型、画幅、姿态控制和节点连接。直接调用业务工具会跳过问答。
 
-续接时保留原 `goal`、`build_only` 和返回的 `clarification` 对象。将“1A，2C”映射成实际选项，合并到 `answers`，例如 `{"style":"清晰赛璐璐","composition":"全身"}`。把“右手比耶，只搭建”等补充原话累计写入 `additional_requirements`。收到 `ready` 后，Agent 按 `resolved_requirements` 设置工作流参数。严格参考图需由后续工具核对路径与可用性。
+例如“搭建站在海边的动漫少女工作流”可围绕情绪、人物与海面的比例、光色关系提问。Agent 根据海边场景组织语言，允许用户混合方向、自定义或跳过。不要展示固定画风菜单。每轮最多三题，最多两轮。收到 `needs_input` 时暂停执行，必要信息不足时等待补充。
 
-- 默认 `auto` 对人物搭建中的画风和构图缺口提问。明确自由发挥时跳过创意选择。
-- 传 `clarification={"mode":"interactive"}` 主动询问特殊需求，使用 `autonomous` 跳过可选问题。
-- 用户取消时将 `cancelled` 设为 true。切换任务时重新开始，避免复用旧答案。确认实际执行属于新的操作请求。
-- 对话状态由客户端保存。服务端不等待真人回复，不向其他模型发请求。重启 MCP 服务并刷新工具清单后使用新参数。
+续接时保留原始 `goal`、`build_only` 和返回的 `clarification`，只更新用户回答的字段。例如在 `answers` 中合并以下内容。
+
+```json
+{
+  "theme": "毕业前最后一个夏天",
+  "composition": "人物在右下角，海面占大半画幅",
+  "color": "灰蓝中带一点橘红",
+  "lighting": "低角度夕阳在水面反射"
+}
+```
+
+- `mode` 控制提问频率。默认 `auto` 按需求判断，`interactive` 主动引导，`autonomous` 跳过可选问题。明确自由发挥时不追问创意偏好。
+- `creative_freedom` 控制创作尺度。默认 `creative`，也可传 `strict`、`balanced` 或 `experimental`。使用自由度时继续遵守已确认约束。
+- `controls` 可按维度标记 `locked`、`preferred`、`open`、`required` 或 `conflict`。例如 `{"color":"preferred","style":"open"}`。冲突或必需信息优先。解析器仅提取常见线索，外部 Agent 应结合完整原文校对。缺少的信息不要自行标为禁止更改的条件。
+- 问题的 `fields` 可合并多个维度，按实际回答拆分。答案填文字，选项编号由 Agent 转换。补充原话累计写入 `additional_requirements`，取消时传 `cancelled=true`。重启 MCP 并刷新客户端工具清单后使用。
+- 状态由客户端保管。服务端不调用额外模型，不自动将艺术字段作为业务工具参数，也不会因创意回答自动提交出图。
 
 ## 按需启用 MCP 工具
 

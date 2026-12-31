@@ -8,7 +8,7 @@ from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
 from . import mcp_adapter
 
-from .catalog import ENTRY_TOOLS, ToolCatalog, error_payload
+from .catalog import OPERATIONS, ENTRY_TOOLS, ToolCatalog, error_payload
 
 COMPACT_HINT = (
     " Compact tool mode: only nodepilot_start, nodepilot_search, nodepilot_describe and "
@@ -18,12 +18,19 @@ COMPACT_HINT = (
 )
 
 
+def exposed_to_client(name):
+    return name in ENTRY_TOOLS or OPERATIONS.get(name) == "read"
+
+
 class CompactMixin:
+    strict_build = False
     catalog: ToolCatalog | None = None
     _compact = False
 
     async def list_tools(self):
         tools = await super().list_tools()
+        if self.strict_build:
+            tools = [t for t in tools if exposed_to_client(t.name)]
         if not self._compact or self.catalog is None:
             return tools
         order = {name: index for index, name in enumerate(ENTRY_TOOLS)}
@@ -33,6 +40,8 @@ class CompactMixin:
         )
 
     async def call_tool(self, name: str, arguments: dict[str, Any]):
+        if self.strict_build and not exposed_to_client(name):
+            raise ToolError("Strict mode: use nodepilot_start flow")
         if self._compact and self.catalog is not None and name not in ENTRY_TOOLS:
             raise ToolError(
                 f"tool_unavailable: {name} is not exposed in compact mode; use nodepilot_call"
@@ -45,7 +54,11 @@ def compact_class(base):
 
 
 def attach_catalog(server, mode: str) -> ToolCatalog:
-    catalog = ToolCatalog(mode, mcp_adapter.registered(server))
+    tools = mcp_adapter.registered(server)
+    if getattr(server, "strict_build", False):
+        server.flow_tools = {t.name for t in tools}
+        tools = [t for t in tools if exposed_to_client(t.name)]
+    catalog = ToolCatalog(mode, tools)
     server.catalog = catalog
     server._compact = mode == "compact"
     return catalog

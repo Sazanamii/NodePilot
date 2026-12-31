@@ -8,6 +8,8 @@ from mcp.shared.exceptions import McpError
 from pydantic import ValidationError
 
 from ..runtime.hooks import sample
+from ..workflow.strategy.contracts import Strategy
+from ..workflow.strategy.service import apply_direction
 from ..workflow.errors import WorkflowError
 from ..workflow.planner.design import GraphDesign, plan_graph
 from ..workflow.parameters.lora import local_guide
@@ -18,7 +20,7 @@ async def plan_comfyui_workflow(
     ctx: Context, goal: str, intent: Intent | None = None, checkpoint: str | None = None,
     lora: str | None = None, pose_image: str | None = None, pose_model: str | None = None,
     user_params: dict[str, Any] | None = None, object_info_path: str | None = None,
-    auto_match: bool = False, graph: GraphDesign | None = None,
+    auto_match: bool = False, graph: GraphDesign | None = None, strategy: dict | None = None,
 ) -> dict[str, Any]:
     """工作流规划、自由搭建、多分支与特殊后处理。Plan a new SDXL canvas without saving or submitting. Without intent, share goal
     with MCP sampling. Otherwise use the caller's structured intent directly.
@@ -34,6 +36,14 @@ async def plan_comfyui_workflow(
     Set graph.seed or defer. No additional model call for graph. On ready call the
     returned tool with arguments plus a new workflow_path.
     """
+    try:
+        decision = Strategy.model_validate(strategy if strategy is not None else {})
+    except ValidationError as exc:
+        return dict(status="rejected", errors=exc.errors(include_input=False, include_url=False, include_context=False))
+    unresolved = [key for key, item in decision.art_direction.items()
+                  if item.state in ("required", "conflict") or (not item.value and item.state != "open")]
+    if unresolved:
+        return dict(status="needs_input", missing_fields=unresolved)
     if graph is not None:
         if any(arg is not None for arg in (intent, lora, pose_image, pose_model, user_params)):
             return dict(status="blocked", reason="Put all node choices and overrides inside graph")
@@ -89,6 +99,7 @@ async def plan_comfyui_workflow(
             return dict(status="rejected", errors=exc.errors(include_input=False, include_url=False, include_context=False))
         except (McpError, TimeoutError):
             return dict(status="sampling_failed")
+    intent = apply_direction(intent, decision)
     result = plan_sdxl_workflow(intent, checkpoint, lora, pose_image, pose_model,
                                 user_params, object_info_path, auto_match)
     if intent.unsupported:

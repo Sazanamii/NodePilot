@@ -3,6 +3,7 @@
 import math
 from pathlib import PureWindowsPath
 
+from ...knowledge.registry import lookup
 from ..errors import WorkflowError
 
 FIELDS = {"steps", "cfg", "sampler_name", "scheduler", "denoise"}
@@ -90,4 +91,12 @@ def resolve_sampling(config: dict, *, checkpoint=None, guided=False, two_pass=Fa
     if two_pass:
         result["refine"] = _merge(presets, refine_preset, allowed,
                                   refine_agent_params, refine_user_params, protect=protect_refine)
+    card = lookup(checkpoint)
+    if card:
+        # Preserve per-field source labels. Local preset values can be customized.
+        result["knowledge"] = dict(checkpoint=card["checkpoint"], match=card["match"],
+                                   evidence=card["evidence"],
+                                   profile_stages=[k for k, active in (
+                                       ("sampler", protect_first), ("refine", two_pass and protect_refine)
+                                   ) if active])
     return result

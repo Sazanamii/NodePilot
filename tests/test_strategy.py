@@ -52,3 +52,17 @@ class Decisions(unittest.TestCase):
             r = plan(strategy={"preview_only": True, "selected": ["openpose"]})
         self.assertEqual(r["blocked"], ["openpose"])
         self.assertEqual(len(r["capabilities"]), 5)
+
+    def test_knowledge(self):
+        from nodepilot.knowledge.registry import describe, lookup
+        from nodepilot.workflow.parameters import load_presets, resolve_sampling
+        config = load_presets()
+        ckpt = "anime/Animagine-xl-4.0-opt.safetensors"
+        card = describe(ckpt, config)
+        self.assertEqual(card["configured_defaults"]["first"]["steps"], 36)
+        self.assertIsNone(lookup("other.safetensors"))
+        card["forbidden"]["scales"].clear()
+        self.assertEqual(lookup(ckpt)["forbidden"]["scales"], [1.5, 2])
+        sampling = resolve_sampling(config, checkpoint=ckpt, user_params={"cfg": 6})
+        self.assertEqual(sampling["knowledge"]["evidence"]["confidence"], "limited")
+        self.assertEqual(sampling["sampler"]["sources"]["cfg"], "user")

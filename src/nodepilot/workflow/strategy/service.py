@@ -1,3 +1,5 @@
+from ...knowledge.registry import describe, lookup
+from ..parameters import load_presets
 from ..capabilities.registry import catalog, discover
 from ..planner.assets import _family
 from ..errors import WorkflowError
@@ -42,7 +44,9 @@ def preflight(strategy, assets, path, intent):
     if not strategy.preview_only:
         return None
     cards = discover(strategy, assets, path, bool(intent and intent.pose))
-    return dict(status="preview", capabilities=cards, selected=strategy.selected,
+    checkpoint = assets.get("checkpoint")
+    knowledge = describe(checkpoint, load_presets()) if lookup(checkpoint) else None
+    return dict(status="preview", knowledge=knowledge, capabilities=cards, selected=strategy.selected,
                 blocked=[c["id"] for c in cards if c["id"] in strategy.selected
                          and c["status"] in ("incompatible", "missing_nodes", "missing_asset")],
                 next_step="Choose capabilities and supply intent or design a graph.")

@@ -11,6 +11,7 @@ from ..errors import WorkflowError
 from ..pose.maps import Pose, generated_map, save_pose
 from ..parameters import load_presets, resolve_sampling
 from ..parameters.resolver import sampling_profile
+from ...knowledge.registry import lookup
 from ..parameters.linework import GUIDE, matches, wants_lines
 from ..parameters.lora import local_guide, strengths
 from ..workflow_editor import apply_workflow_patch
@@ -128,7 +129,7 @@ def compose_sdxl_workflow(
         native_refine = bool(profile.get("native_refine") and two_pass
                              and refine_scale == 1 and not upscale_method)
     if native_refine and auto_size and matches(checkpoint):
-        width, height = 1152, 1728
+        width, height = lookup(checkpoint)["native_size"]
     if native_refine and (two_pass is False or refine_scale != 1 or upscale_method):
         raise WorkflowError("native_refine requires two passes without upscaling")
     if two_pass and not native_refine and refine_scale == 1:

@@ -30,3 +30,4 @@ namespaces = false
 "nodepilot.workflow.canvas_bridge" = ["custom_nodes/nodepilot_bridge/__init__.py", "custom_nodes/nodepilot_bridge/web/*.js"]
 
 "nodepilot.workflow.capabilities" = ["catalog.yaml"]
+"nodepilot.knowledge" = ["checkpoints.yaml"]

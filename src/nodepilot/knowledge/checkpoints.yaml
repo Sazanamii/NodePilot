@@ -1,0 +1,15 @@
+animagine-xl-4.0-opt.safetensors:
+  family: sdxl
+  native_size: [1152, 1728]
+  evidence:
+    source: local_experiment
+    experiment_id: line-52962c5
+    seeds: 1
+    confidence: limited
+    scope: native refinement, single portrait without LoRA or pose
+  forbidden:
+    node: LatentUpscaleBy
+    method: nearest-exact
+    scales: [1.5, 2.0]
+    denoise: 0.32
+    reason: broken hair and eye contours

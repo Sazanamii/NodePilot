@@ -1,8 +1,9 @@
 """Local linework comparison. Check explicit low-quality combinations."""
 
-from pathlib import PureWindowsPath
+from ...knowledge.registry import lookup
 
 CHECKPOINT = "animagine-xl-4.0-opt.safetensors"
+RULE = lookup(CHECKPOINT)["forbidden"]
 GUIDE = (
     "Animagine XL Opt 默认原生 1152×1728 同尺寸精修，第二轮 sgm_uniform、26 步、CFG 5、降噪 0.32。"
     "按构图指定宽高，姿态图尺寸优先。可手调，禁止 nearest-exact 放大 1.5 或 2 倍后用 0.32。"
@@ -10,7 +11,7 @@ GUIDE = (
 
 
 def matches(name):
-    return isinstance(name, str) and PureWindowsPath(name).name.casefold() == CHECKPOINT
+    return (lookup(name) or {}).get("checkpoint") == CHECKPOINT
 
 
 def wants_lines(subject, preference):
@@ -49,9 +50,9 @@ def review_linework(graph):
         if not isinstance(strength, (float, int)):
             continue
         kind = latent.get("class_type")
-        if kind == "LatentUpscaleBy" and inputs.get("upscale_method") == "nearest-exact":
+        if kind == RULE["node"] and inputs.get("upscale_method") == RULE["method"]:
             scale = inputs.get("scale_by")
-            if scale in (1.5, 2) and strength == .32:
+            if scale in RULE["scales"] and strength == RULE["denoise"]:
                 notes.append(dict(node_id=key, reason="blocked_linework", advice=GUIDE))
             elif isinstance(scale, (int, float)) and scale >= 1.5 and strength <= .35:
                 notes.append(dict(node_id=key, reason="latent_upscale_low_denoise", advice=GUIDE))

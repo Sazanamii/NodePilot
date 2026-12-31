@@ -21,6 +21,8 @@ INSTRUCTIONS = (
     "or call the relevant enabled tool directly. Reuse results. "
     "For custom topology use plan_comfyui_workflow(graph=...) when available. "
     "Validate editable UI JSON before delivery. Build-only means no queue, probe or training. "
+    "Pass the verbatim user request in goal, never append agent ideas. Use autonomous only "
+    "when explicitly requested. "
     "When needs_input, ask the returned questions, then reuse the original goal and "
     "clarification with cumulative answers (values, not letters). Do not execute while blocked. "
     "For art_direction, keep the original brief and locked constraints. Adapt preferred values "
@@ -52,6 +54,10 @@ def complete_inventory(route: dict, inventory: dict) -> dict:
 
 def recommend(brief, goal, state, enabled):
     initial = analyze(goal, state.build_only)
+    if state.mode == "autonomous" and not initial.has(
+            "自由发挥", "自主创作", "你决定", "自行决定", "全权交给", "随意",
+            "autonomous", "choose for me", "surprise me", "your discretion"):
+        state = state.model_copy(update={"mode": "auto"})
     updated = analyze(brief, state.build_only)
     # A follow-up can restrict the original action, but cannot grant new execution.
     restricted = (state.build_only or (updated.run and not initial.run)

@@ -43,7 +43,7 @@ class ClarificationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.inventory.call_count, 2)
 
     async def test_reference_and_limit(self):
-        goal = "搭建人物工作流，严格复刻姿态"
+        goal = "搭建人物工作流，严格复刻姿态，其他自由发挥"
         state = {"mode": "autonomous"}
         for i in range(3):
             r = await self.start(goal, state)
@@ -122,3 +122,13 @@ class ClarificationTest(unittest.IsolatedAsyncioTestCase):
         state = result["clarification"]
         state["answers"]["composition"] = "全身"
         self.assertTrue((await self.start(goal, state))["can_proceed"])
+
+    async def test_flower_field_original_brief(self):
+        goal = "给我搭建背景春天，在花朵盛开的花田里面，拥抱自然的美少女，只搭建工作流，不用实际跑"
+        result = await self.start(goal, {"mode": "autonomous"})
+        self.assertEqual(result["clarification"]["mode"], "auto")
+        self.assertEqual(result["missing_fields"], ["theme", "composition", "color"])
+        self.assertIn("花田", result["art_direction"]["environment"]["value"])
+        self.assertIn("春天", result["art_direction"]["environment"]["value"])
+        self.assertEqual(result["steps"], [])
+        self.inventory.assert_not_called()

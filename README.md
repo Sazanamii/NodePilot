@@ -214,7 +214,7 @@ nodepilot workflow-connect --workflow draft.json --apply --base-hash $preview.re
 - 调用 `apply_comfyui_workflow_patch` 时用 `create=true, draft=true` 创建草稿。节点 ID 使用十进制数字字符串。`add_node` 可省略 inputs，默认按网格放置，也可提供 `pos: [x, y]`。节点定义来自 object_info。自定义前端控件、动态输入、子图及旁路节点的执行可能需要在原生前端处理。
 - 草稿允许缺少必填连接。省略 seed 或 noise_seed 时保留数值控件和生成后控制的位置，用 0 和 fixed 占位，并在节点 properties.nodepilot_pending_seeds 标记待填。明确传入整数 0 是有效种子。NodePilot 会拦截待填种子的提交，原生 ComfyUI 直接运行草稿则使用占位值 0。
 - 最后用 `operations=[{"op":"set_seeds","seed":"random"}]` 生成一次随机数，统一填写所有待填种子，控制设为 fixed。亦可指定 0 至 9007199254740991 的整数。默认保留手动填写的非零值、已明确指定的种子和接线输入。加 `"scope":"all"` 可重设所有未接线种子。若要在占位值上明确指定 0，请通过 Patch 写入。
-- NodePilot 提交已有文件时使用保存的控件数值，前端的 randomize、increment 和 decrement 只在前端运行时生效。
+- 普通文件提交会为 KSampler、KSamplerAdvanced 和 RandomNoise 的 randomize 控件逐次抽取新种子。返回 seeds 按节点列出实际值，PNG 工作流同步记录，不修改源文件。fixed、increment、decrement 使用保存值，连续递增递减请用画布批量。实验和探测继续使用指定种子。若需大幅变化，先放开不必要的姿态、分区和构图限制，首轮采样决定主要布局。
 
 ```powershell
 nodepilot workflow-patch --workflow examples/sdxl-draft.json --seed random --out ready.json

@@ -2,6 +2,7 @@ from ...knowledge.registry import describe, lookup
 from ..parameters import load_presets
 from ..capabilities.registry import catalog, discover
 from ..planner.assets import _family
+from ..parameters.linework import wants_lines
 from ..errors import WorkflowError
 from .contracts import Strategy
 
@@ -19,6 +20,7 @@ def apply_direction(intent, strategy: Strategy):
         if item.value.casefold() not in text.casefold():
             updates[field] = ", ".join(filter(None, [text, item.value]))
     return intent.model_copy(update=updates)
+
 
 def compose_intent(intent, strategy):
     selected = set(strategy.selected)
@@ -46,8 +48,31 @@ def preflight(strategy, assets, path, intent):
     cards = discover(strategy, assets, path, bool(intent and intent.pose))
     checkpoint = assets.get("checkpoint")
     knowledge = describe(checkpoint, load_presets()) if lookup(checkpoint) else None
+    available = {c["id"] for c in cards if c["status"] == "available"}
+    recommended = [name for name in dict.fromkeys(strategy.selected) if name in available]
+    if "text_to_image" in available and "text_to_image" not in recommended:
+        recommended.append("text_to_image")
+    art = strategy.art_direction
+    visual = " ".join(item.value for item in art.values() if item.value and item.state != "open")
+    reasons = {}
+    if (knowledge or wants_lines(visual, None)) and not (
+            intent and (intent.two_pass is False or intent.native_refine is False or intent.refine_scale > 1)):
+        reasons["native_refinement"] = "Same-size refinement for line detail or model profile"
+    if assets.get("pose_model") and (assets.get("pose_image") or (intent and intent.pose)):
+        reasons["openpose"] = "Pose input and control weight supplied"
+    if assets.get("lora") and any(k in art and art[k].state != "open" for k in ("style", "lighting")):
+        reasons["style_lora"] = "Check the supplied LoRA against style or lighting goals"
+    if intent and intent.background_top.strip():
+        reasons["regional_background"] = "Upper background conditioning requested"
+    for card in cards:
+        name = card["id"]
+        if name in reasons and name in available:
+            card["reason"] = reasons[name]
+            if name not in recommended:
+                recommended.append(name)
     return dict(status="preview", knowledge=knowledge, capabilities=cards, selected=strategy.selected,
-                blocked=[c["id"] for c in cards if c["id"] in strategy.selected
+                recommended=recommended[:3],
+                blocked=[c["id"] for c in cards if (c["id"] in strategy.selected or c["id"] == "text_to_image")
                          and c["status"] in ("incompatible", "missing_nodes", "missing_asset")],
                 next_step="Choose capabilities and supply intent or design a graph.")
 

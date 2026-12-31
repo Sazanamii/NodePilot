@@ -43,6 +43,40 @@
 - 问题的 `fields` 可合并多个维度，按实际回答拆分。答案填文字，选项编号由 Agent 转换。补充原话累计写入 `additional_requirements`，取消时传 `cancelled=true`。重启 MCP 并刷新客户端工具清单后使用。
 - 状态由客户端保管。服务端不调用额外模型，不自动将艺术字段作为业务工具参数，也不会因创意回答自动提交出图。
 
+## 从美术要求到技术方案
+
+在既有 `plan_comfyui_workflow` 中传入可选的 `strategy`。策略模式不调用模型，不提交 GPU 作业。已有明确方案时可直接传 `intent` 和 `strategy.selected`。需要检查本地候选能力时先预检。
+
+```json
+{
+  "goal": "海岸逆光，线条清晰",
+  "checkpoint": "animagine-xl-4.0-opt.safetensors",
+  "strategy": {
+    "preview_only": true,
+    "art_direction": {
+      "details": {"state": "locked", "value": "clean lines"},
+      "lighting": {"state": "preferred", "value": "sunset backlight"}
+    }
+  }
+}
+```
+
+预检需要可读的 ComfyUI 节点定义或指定 `object_info_path`。最多返回五张能力卡、三项推荐和选中底模的知识摘要。可选 `strategy.include_history=true` 检索偏好。已禁用经验模块时不可检索。预检只核对节点和加载器列表，`unverified` 表示尚无可靠匹配信息，文件名无法证明实际权重内容。
+
+根据预检结果，在同一请求中删除 `preview_only`，加入顶层 `intent`（例如 `{"subject":"woman on the coast"}`）和 `strategy.selected`（例如 `["native_refinement"]`）。主题、主体、构图、色彩、风格和细节补充主体提示词，背景与光影分别进入 scene 和 lighting。Agent 需先处理负向条件、翻译和语义冲突，开放项由 Agent 补全。最终以预览中的节点、参数及校验结果为准。
+
+| 能力 | 额外输入与边界 |
+| --- | --- |
+| text_to_image | SDXL 基础图，需 checkpoint 和 intent.subject |
+| native_refinement | 同尺寸双采样，分别保存两轮，不与放大或强制单轮组合 |
+| style_lora | 提供 lora，沿用本机强度卡和用户覆盖 |
+| openpose | 提供 pose_model 和 intent.pose 或 pose_image，普通参考图需要预处理节点 |
+| regional_background | 提供 intent.background_top，作用于画面上方 45% |
+
+收到 `ready` 后按返回工具与参数补上新文件路径，生成可编辑 UI JSON 并校验。复杂区域控制、特殊插件及自定义分支仍走 `graph`，由 Agent 在图内显式实现节点和提示词，不与非空 selected 混用。
+
+模型卡位于 [knowledge](src/nodepilot/knowledge/checkpoints.yaml)，参数值来自 [presets.yaml](presets.yaml)。仅 Animagine XL 4.0 Opt 收录了本机单种子对照证据。检查 sampling 各阶段的 sources 判断参数是否来自用户、Agent、预设或节点默认值。实验保存时记录采样与尺寸上下文，预检从最近修改的 100 份评价中按模型文件名组合筛选，最多返回 3 条参数摘要，不发送图片、评论或原提示词。历史偏好不自动改写参数。
+
 ## 按需启用 MCP 工具
 
 编辑 [features.yaml](features.yaml) 后重启 NodePilot MCP 服务，并让客户端刷新工具列表或新建会话。仓库的 features.yaml 已开启全部工具，包括视觉审查与自动迭代。关闭的工具不会注册，Agent 也不能通过 MCP 直接调用它们。

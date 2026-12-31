@@ -4,8 +4,8 @@ from pathlib import Path
 
 import yaml
 
-from ..planner.assets import _family, _names
-from ..workflow_editor.registry import NodeRegistry
+from ..planner.assets import LOADERS, _family, _names
+from ..workflow_editor.registry import NodeRegistry, asset_choices
 from ..pose.maps import generated_map
 
 
@@ -26,6 +26,9 @@ def check(registry, name, assets, pose=False):
     role = spec.get("asset")
     if not role:
         return result
+    loader, field = LOADERS[role]
+    if asset_choices(registry.nodes[loader], field) is None:
+        return dict(result, status="unverified", role=role)
     choices = _names(registry, role)
     chosen = assets.get(role)
     if chosen and chosen not in choices:

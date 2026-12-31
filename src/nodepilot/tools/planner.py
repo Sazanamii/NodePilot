@@ -26,7 +26,8 @@ async def plan_comfyui_workflow(
     """工作流规划、自由搭建、多分支与特殊后处理。Plan a new SDXL canvas without saving or submitting. Without intent, share goal
     with MCP sampling. Otherwise use the caller's structured intent directly.
     strategy accepts art_direction from nodepilot_start, selected capability IDs and preview_only.
-    preview_only returns local options without sampling. Use intent for selected capabilities.
+    preview_only lists local options (include_history for 3 reviews). Supply intent with selected IDs.
+    strategy never samples. Implement graph prompts directly.
     For a requested pose encode intent.pose keypoints, including fingers.
     Enable auto_match to resolve missing assets from local loader options.
     Supply checkpoint and lora together for a tested LoRA card. Pass null for unspecified
@@ -51,7 +52,8 @@ async def plan_comfyui_workflow(
         return dict(status="blocked", reason="Wire capabilities directly in graph")
     assets = dict(checkpoint=checkpoint, lora=lora, pose_model=pose_model, pose_image=pose_image)
     try:
-        preview = preflight(decision, assets, object_info_path, intent)
+        preview = (await anyio.to_thread.run_sync(preflight, decision, assets, object_info_path, intent)
+                   if strategy is not None else None)
     except (WorkflowError, OSError) as exc:
         return dict(status="blocked", reason=str(exc))
     if preview is not None:
@@ -68,6 +70,8 @@ async def plan_comfyui_workflow(
             return plan_graph(graph, checkpoint, object_info_path, auto_match)
         except (WorkflowError, OSError) as exc:
             return dict(status="blocked", reason=str(exc))
+    if intent is None and strategy is not None:
+        return dict(status="needs_input", reason="Provide structured intent or graph; no sampling in strategy mode.")
     if intent is None:
         if not goal.strip() or len(goal) > 6000:
             return dict(status="needs_input", reason="Provide a goal of 1 to 6000 characters")

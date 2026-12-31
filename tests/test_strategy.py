@@ -27,6 +27,8 @@ class Decisions(unittest.TestCase):
         reg = NodeRegistry({}, "test")
         self.assertEqual(check(reg, "openpose", {})["status"], "missing_nodes")
         reg.nodes.update({n: {} for n in catalog()["openpose"]["nodes"]})
+        self.assertEqual(check(reg, "openpose", {}, True)["status"], "unverified")
+        reg.nodes["ControlNetLoader"] = {"input": {"required": {"control_net_name": [[]]}}}
         self.assertEqual(check(reg, "openpose", {}, True)["status"], "missing_asset")
         names = ["depthXL", "OpenPoseXL", "OpenPose_sd15"]
         reg.nodes["ControlNetLoader"] = {"input": {"required": {"control_net_name": [names]}}}
@@ -50,7 +52,7 @@ class Decisions(unittest.TestCase):
         from nodepilot.workflow.workflow_editor.registry import NodeRegistry
         with patch.object(NodeRegistry, "load", return_value=NodeRegistry({}, "test")):
             r = plan(strategy={"preview_only": True, "selected": ["openpose"]})
-        self.assertEqual(r["blocked"], ["openpose"])
+        self.assertCountEqual(r["blocked"], ["openpose", "text_to_image"])
         self.assertEqual(len(r["capabilities"]), 5)
 
     def test_knowledge(self):
@@ -83,3 +85,17 @@ class Decisions(unittest.TestCase):
             self.assertEqual(len(result), 3)
             self.assertNotIn("private", str(result))
             self.assertEqual(result[0]["parameters"], {"7.steps": 36})
+
+    def test_linework_advice_is_optional(self):
+        from unittest.mock import patch
+        from nodepilot.workflow.workflow_editor.registry import NodeRegistry
+        schema = NodeRegistry({n: {} for n in ("KSampler", "VAEDecode", "SaveImage")}, "test")
+        strategy = {"preview_only": True, "art_direction": {
+            "details": {"state": "locked", "value": "clean lines"}}}
+        with patch.object(NodeRegistry, "load", return_value=schema):
+            result = plan(strategy=strategy)
+            self.assertIn("native_refinement", result["recommended"])
+            self.assertEqual(result["selected"], [])
+            result = plan(strategy=strategy, intent=Intent(subject="p", two_pass=False))
+            self.assertNotIn("native_refinement", result["recommended"])
+            self.assertEqual(plan(strategy={"selected": ["style_lora"]})["status"], "needs_input")

@@ -207,6 +207,16 @@ class AutomationTest(unittest.TestCase):
             self.assertTrue(any(link[1] == ids["LoadImage"] and link[3] == ids["ControlNetApplyAdvanced"]
                                 for link in canvas["links"]))
             request = dict(goal="forest with LoRA", checkpoint="model", object_info_path=str(schema))
+            chosen = ["style_lora", "native_refinement"]
+            strategy = dict(selected=chosen, art_direction={"color": {"state": "locked", "value": "teal"}})
+            preview = call(planner, **request, strategy=dict(strategy, preview_only=True))
+            self.assertEqual(preview["status"], "preview")
+            combo = call(planner, **request, strategy=strategy, intent={"subject": "forest"},
+                         lora="style.safetensors")
+            self.assertEqual(combo["status"], "ready", combo)
+            self.assertEqual(combo["arguments"]["subject"], "forest, teal")
+            self.assertTrue({"lora", "refine", "base_output"}.issubset(combo["roles"]))
+            self.assertIsNone(combo["output_path"])
             missing = call(planner, **request)
             self.assertEqual(missing["missing_assets"], ["lora"])
             plan = call(planner, **request, lora="style.safetensors", user_params={"steps": 40})

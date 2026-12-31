@@ -9,3 +9,7 @@
 ## 画面创作与澄清
 
 使用 nodepilot_start 时按 art_direction 和原文理解画面。明确要求优先，开放维度交给 Agent 创作。遇到 needs_input，先处理冲突和必要输入。围绕具体场景提出最多三个开放问题，允许混合、自定义、跳过，不套固定风格菜单。保留原 goal 和 clarification，将用户实际回答按字段填入 answers，再调用入口。ready 后将构图、光影、色彩与背景关系落实到提示词和工作流，不把艺术字段直接当作工具参数。
+
+## 创作策略规划
+
+有美术要求时复用 nodepilot_start 的 art_direction。需要选择技术方案时先用 plan_comfyui_workflow 的 strategy.preview_only 查看能力和知识。复用查询结果，用户明确参数优先。传 intent 和 strategy.selected 组合能力，预览通过后再按返回的参数搭建。复杂结构通过 graph 自主设计，直接在节点内落实艺术要求。不要把预检状态当作已经出图或验证权重兼容。

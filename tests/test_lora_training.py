@@ -24,7 +24,16 @@ class TrainingTest(unittest.TestCase):
                 sys.executable, "-c",
                 "import pathlib,sys; print('mock run'); pathlib.Path(sys.argv[1]).touch(); sys.exit(int(sys.argv[2]))",
                 str(output), str(exit_code)])
-            with patch.object(training, "plan_lora_training", return_value=plan):
+            # The worker releases active.lock before Windows closes inherited log handles.
+            spawn = training.subprocess.Popen
+
+            def start_worker(*args, **kwargs):
+                process = spawn(*args, **kwargs)
+                self.addCleanup(process.wait, timeout=10)
+                return process
+
+            with patch.object(training, "plan_lora_training", return_value=plan), patch.object(
+                    training.subprocess, "Popen", side_effect=start_worker):
                 result = training.start_lora_training("fake", "test")
             for _ in range(100):
                 status = training.get_lora_job(result["job_id"])

@@ -26,6 +26,9 @@ INSTRUCTIONS = (
     "For art_direction, keep the original brief and locked constraints. Adapt preferred values "
     "and create freely in open areas. Tailor questions to the scene, allow mixing and skipping. "
     "Use the resolved direction in prompts, composition and node choices. Never pass it as raw tool kwargs. "
+    "For structured planning pass resolved art_direction in plan_comfyui_workflow strategy. "
+    "Use strategy.preview_only for local choices, then supply intent and strategy.selected. "
+    "For graph implement art choices in the graph itself. "
     "If tool signatures differ, refresh the MCP connection."
 )
 

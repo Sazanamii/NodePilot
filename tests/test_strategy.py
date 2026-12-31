@@ -33,3 +33,22 @@ class Decisions(unittest.TestCase):
         self.assertEqual(check(reg, "openpose", {}, True)["candidates"], ["OpenPoseXL"])
         self.assertEqual(check(reg, "openpose", {"pose_model": names[-1]}, True)["status"],
                          "incompatible")
+
+    def test_combinations(self):
+        base = Intent(subject="portrait")
+        strategy = {"selected": ["native_refinement", "style_lora", "openpose"]}
+        r = plan(intent=base, strategy=strategy)
+        self.assertTrue(r["intent"]["native_refine"])
+        self.assertEqual(r["missing_assets"], ["checkpoint", "lora", "pose_image", "pose_model"])
+        self.assertEqual(plan(intent=base, strategy=strategy, checkpoint="sd15")["status"], "blocked")
+        self.assertEqual(plan(intent=Intent(subject="p", two_pass=False),
+                              strategy=strategy)["status"], "blocked")
+        self.assertEqual(plan(strategy={"selected": ["new_node"]})["status"], "needs_input")
+
+    def test_preview_no_client(self):
+        from unittest.mock import patch
+        from nodepilot.workflow.workflow_editor.registry import NodeRegistry
+        with patch.object(NodeRegistry, "load", return_value=NodeRegistry({}, "test")):
+            r = plan(strategy={"preview_only": True, "selected": ["openpose"]})
+        self.assertEqual(r["blocked"], ["openpose"])
+        self.assertEqual(len(r["capabilities"]), 5)

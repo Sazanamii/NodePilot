@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from ..runtime.hooks import sample
 from ..workflow.strategy.contracts import Strategy
-from ..workflow.strategy.service import apply_direction
+from ..workflow.strategy.service import check_assets, compose_intent, preflight
 from ..workflow.errors import WorkflowError
 from ..workflow.planner.design import GraphDesign, plan_graph
 from ..workflow.parameters.lora import local_guide
@@ -24,6 +24,8 @@ async def plan_comfyui_workflow(
 ) -> dict[str, Any]:
     """工作流规划、自由搭建、多分支与特殊后处理。Plan a new SDXL canvas without saving or submitting. Without intent, share goal
     with MCP sampling. Otherwise use the caller's structured intent directly.
+    strategy accepts art_direction from nodepilot_start, selected capability IDs and preview_only.
+    preview_only returns local options without sampling. Use intent for selected capabilities.
     For a requested pose encode intent.pose keypoints, including fingers.
     Enable auto_match to resolve missing assets from local loader options.
     Supply checkpoint and lora together for a tested LoRA card. Pass null for unspecified
@@ -44,6 +46,15 @@ async def plan_comfyui_workflow(
                   if item.state in ("required", "conflict") or (not item.value and item.state != "open")]
     if unresolved:
         return dict(status="needs_input", missing_fields=unresolved)
+    if graph is not None and decision.selected:
+        return dict(status="blocked", reason="Wire capabilities directly in graph")
+    assets = dict(checkpoint=checkpoint, lora=lora, pose_model=pose_model, pose_image=pose_image)
+    try:
+        preview = preflight(decision, assets, object_info_path, intent)
+    except (WorkflowError, OSError) as exc:
+        return dict(status="blocked", reason=str(exc))
+    if preview is not None:
+        return preview
     if graph is not None:
         if any(arg is not None for arg in (intent, lora, pose_image, pose_model, user_params)):
             return dict(status="blocked", reason="Put all node choices and overrides inside graph")
@@ -99,9 +110,22 @@ async def plan_comfyui_workflow(
             return dict(status="rejected", errors=exc.errors(include_input=False, include_url=False, include_context=False))
         except (McpError, TimeoutError):
             return dict(status="sampling_failed")
-    intent = apply_direction(intent, decision)
+    try:
+        intent = compose_intent(intent, decision)
+        if strategy is not None:
+            check_assets(dict(checkpoint=checkpoint, lora=lora if intent.use_lora else None,
+                              pose_model=pose_model if intent.use_pose or intent.pose else None))
+    except WorkflowError as exc:
+        return dict(status="blocked", reason=str(exc))
     result = plan_sdxl_workflow(intent, checkpoint, lora, pose_image, pose_model,
                                 user_params, object_info_path, auto_match)
+    if strategy is not None:
+        result["selected"] = decision.selected
+        if result.get("status") == "ready":
+            try:
+                check_assets(result["arguments"])
+            except WorkflowError as exc:
+                return dict(status="blocked", reason=str(exc))
     if intent.unsupported:
         result["next_step"] = ("Search installed nodes and call plan_comfyui_workflow with "
                                "checkpoint and graph instead of intent for a custom design.")

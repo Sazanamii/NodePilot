@@ -40,6 +40,7 @@ def register_tools(mcp: FastMCP, settings: Features | None = None) -> None:
     if settings.dependencies:
         dependencies.register(mcp)
     if settings.workflow_planner:
+        mcp.nodepilot_experience_enabled = runs and settings.experience
         planner.register(mcp)
     quality.register(mcp, settings)
     if settings.lora_training:

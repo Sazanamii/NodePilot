@@ -8,6 +8,7 @@ from mcp.shared.exceptions import McpError
 from pydantic import ValidationError
 
 from ..runtime.hooks import sample
+from ..workflow.experience.service import strategy_history
 from ..workflow.strategy.contracts import Strategy
 from ..workflow.strategy.service import check_assets, compose_intent, preflight
 from ..workflow.errors import WorkflowError
@@ -54,6 +55,11 @@ async def plan_comfyui_workflow(
     except (WorkflowError, OSError) as exc:
         return dict(status="blocked", reason=str(exc))
     if preview is not None:
+        if decision.include_history and preview["status"] == "preview":
+            enabled = getattr(getattr(ctx, "fastmcp", None), "nodepilot_experience_enabled", False)
+            if enabled is not True:
+                return dict(status="blocked", reason="Experiment history is disabled")
+            preview["experience"] = await anyio.to_thread.run_sync(strategy_history, assets)
         return preview
     if graph is not None:
         if any(arg is not None for arg in (intent, lora, pose_image, pose_model, user_params)):

@@ -14,3 +14,4 @@ class Strategy(BaseModel):
     art_direction: dict[Dimension, Direction] = Field(default_factory=dict)
     selected: list[str] = Field(default_factory=list, max_length=12)
     preview_only: bool = False
+    include_history: bool = False

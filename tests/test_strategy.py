@@ -66,3 +66,20 @@ class Decisions(unittest.TestCase):
         sampling = resolve_sampling(config, checkpoint=ckpt, user_params={"cfg": 6})
         self.assertEqual(sampling["knowledge"]["evidence"]["confidence"], "limited")
         self.assertEqual(sampling["sampler"]["sources"]["cfg"], "user")
+
+    def test_history(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from nodepilot.workflow.experience import service
+        with tempfile.TemporaryDirectory() as tmp, patch.object(service, "ROOT", Path(tmp)):
+            for i in range(5):
+                data = dict(context={"models": ["base"]}, verdict="preferred", seed=i,
+                            parameters={"7.steps": 36, "3.text": "private"})
+                (Path(tmp) / f"{i}.json").write_text(json.dumps(data))
+            self.assertFalse(service.strategy_history({"checkpoint": "base", "lora": "x"}))
+            result = service.strategy_history({"checkpoint": "base"})
+            self.assertEqual(len(result), 3)
+            self.assertNotIn("private", str(result))
+            self.assertEqual(result[0]["parameters"], {"7.steps": 36})

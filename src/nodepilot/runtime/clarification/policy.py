@@ -4,7 +4,7 @@ import re
 from ..intent import analyze
 
 from ...workflow.art_direction.analyzer import SKIP, analyze_art
-from ...workflow.art_direction.questions import questions as art_questions
+from ...workflow.art_direction.questions import VARIATIONS, questions as art_questions
 
 
 def missing(brief, state, art):
@@ -33,10 +33,17 @@ def clarify(route, brief, state):
             "creative": "Invent a cohesive visual direction for open fields.",
             "experimental": "Explore unconventional framing, lighting and node combinations within constraints.",
         }[state.creative_freedom]
+        variation = state.answers.get("variation")
+        if variation in VARIATIONS:
+            result["art_instruction"] += (
+                " Across runs, preserve all explicit constraints including fixed seeds. "
+                + VARIATIONS[variation][2]
+                + " Apply this when designing prompts and pose controls. Random seeds alone cannot ensure variety."
+            )
         if questions and not required:
             result["creative_guidance"] = (
                 "Tailor questions to the scene. Offer original, mixable ideas only if helpful. "
-                "Accept free text or skip. For combined questions map each answered field separately."
+                "Present all four variation options when returned. Store the chosen value in answers.variation. Accept skip. For combined questions map each answered field separately."
             )
     if questions:
         exhausted = state.round >= 2

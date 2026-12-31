@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 from ...workflow.art_direction.analyzer import Control, Dimension, SKIP
+from ...workflow.art_direction.questions import VARIATIONS
 
 
 class Clarification(BaseModel):
@@ -14,7 +15,7 @@ class Clarification(BaseModel):
     round: int = Field(default=0, ge=0, le=2)
     creative_freedom: Literal["strict", "balanced", "creative", "experimental"] = "creative"
     controls: dict[Dimension, Control] = Field(default_factory=dict)
-    answers: dict[Dimension | Literal["reference", "enhancement"], str] = Field(
+    answers: dict[Dimension | Literal["reference", "enhancement", "variation"], str] = Field(
         default_factory=dict)
     additional_requirements: str = Field(default="", max_length=2000)
     cancelled: bool = False
@@ -27,6 +28,13 @@ class Clarification(BaseModel):
         for value in answers.values():
             if not value or len(value) > 512 or (len(value) == 1 and value.upper() in "ABCD"):
                 raise ValueError("Use the actual answer text instead of the option letter")
+        if "variation" in answers:
+            value = answers["variation"].casefold()
+            labels = {v[0]: k for k, v in VARIATIONS.items()}
+            mode = labels.get(value, value)
+            if mode not in VARIATIONS and mode not in SKIP:
+                raise ValueError("Choose consistent, balanced, diverse, exploratory or skip")
+            answers["variation"] = mode
         return answers
 
     def bind(self, goal, build_only):

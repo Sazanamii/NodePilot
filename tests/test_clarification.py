@@ -24,7 +24,7 @@ class ClarificationTest(unittest.IsolatedAsyncioTestCase):
         for mode in ("full", "compact"):
             goal = "帮我搭建一个动漫人物工作流，画质高一点"
             first = await self.start(goal, mode=mode, build_only=True)
-            self.assertEqual(first["missing_fields"], ["theme", "composition", "color"])
+            self.assertEqual(first["missing_fields"], ["theme", "composition", "variation"])
             self.assertFalse(first["steps"])
             self.assertNotIn("next_call", first)
             state = first["clarification"]
@@ -70,13 +70,31 @@ class ClarificationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["route_status"], "cancelled")
         self.inventory.assert_not_called()
 
+    async def test_variation(self):
+        goal = "搭建海边少女工作流"
+        for mode in ("full", "compact"):
+            first = await self.start(goal, mode=mode, build_only=True)
+            choice = first["questions"][-1]
+            self.assertEqual(choice["id"], "variation")
+            self.assertEqual([o["label"] for o in choice["options"]], ["一致", "均衡", "多样", "探索"])
+            instructions = set()
+            for option in choice["options"]:
+                state = first["clarification"]
+                state["answers"].update(composition="全身", variation=option["label"] if mode == "full" else option["value"])
+                ready = await self.start(goal, state, mode)
+                self.assertEqual(ready["resolved_requirements"]["variation"], option["value"])
+                instructions.add(ready["art_instruction"])
+            self.assertEqual(len(instructions), 4)
+        with self.assertRaises(ValueError):
+            Clarification(answers={"variation": "unknown"})
+
     async def test_scene_direction(self):
         goal = "只搭建一个站在海边的动漫少女工作流"
         first = await self.start(goal)
-        self.assertEqual(first["missing_fields"], ["theme", "composition", "color"])
+        self.assertEqual(first["missing_fields"], ["theme", "composition", "variation"])
         self.assertIn("海边", first["questions"][1]["text"])
-        self.assertEqual(first["questions"][-1]["fields"], ["color", "lighting"])
-        self.assertTrue(all("options" not in q for q in first["questions"]))
+        self.assertEqual(first["questions"][0]["fields"], ["theme", "color", "lighting"])
+        self.assertTrue(all("options" not in q for q in first["questions"][:-1]))
         art = first["art_direction"]
         self.assertEqual(len(art), 8)
         self.assertEqual(art["environment"], {"state": "locked", "value": "海边"})
@@ -127,7 +145,7 @@ class ClarificationTest(unittest.IsolatedAsyncioTestCase):
         goal = "给我搭建背景春天，在花朵盛开的花田里面，拥抱自然的美少女，只搭建工作流，不用实际跑"
         result = await self.start(goal, {"mode": "autonomous"})
         self.assertEqual(result["clarification"]["mode"], "auto")
-        self.assertEqual(result["missing_fields"], ["theme", "composition", "color"])
+        self.assertEqual(result["missing_fields"], ["theme", "composition", "variation"])
         self.assertIn("花田", result["art_direction"]["environment"]["value"])
         self.assertIn("春天", result["art_direction"]["environment"]["value"])
         self.assertEqual(result["steps"], [])
